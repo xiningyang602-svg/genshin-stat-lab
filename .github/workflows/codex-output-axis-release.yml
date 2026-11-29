@@ -1,0 +1,28 @@
+name: Verify Teyvat carry rotation metrics release
+on:
+  push:
+    branches: [codex-output-axis-stage-20261129]
+    paths: ['.codex-release-output-axis/**', '.github/workflows/codex-output-axis-release.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify and build clean release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=b53f3a85ff5ce98e8f4e3feceb2526287ef29a28
+          git merge-base --is-ancestor "$base" HEAD
+          python .codex-release-output-axis/rebuild.py
+          git rm --cached -r -- .codex-release-output-axis .github/workflows/codex-output-axis-release.yml
+          git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$base" -m 'Add time-aware carry rotation metrics')
+          git push origin "$commit:refs/heads/codex-output-axis-20261129"
+          printf 'Verified release commit: %s\n' "$commit"
