@@ -74,7 +74,7 @@
     const config=P.preset(clone(input)),primary=E.character(config.character),recipient=E.character(config._statRecipient)||primary,team={},notes=[],errors=[],flat=[],dynamic=[],projections=[],group=new Map(),effects=[],snapshots=[],reactionBonuses=[];
     let owner='共鸣与队伍',category='队伍',sequence=0;const identities=new Map();
     const disabled=new Set(config.disabledTeamEffects||[]);
-    const record=(key,value,source,more={})=>{source=source||category+'共享效果';const identity=owner+':'+category+':'+source+':'+key,n=identities.get(identity)||0;identities.set(identity,n+1);const e={id:identity+':'+n,legacyId:owner+':'+category+':'+sequence++,owner,category,key,value,source,status:'applied',...more};if(disabled.has(e.id)||!config._supportPanelPass&&disabled.has(e.legacyId))e.status='disabled';if(config._supportPanelPass&&!global.GSupportPanels.recipientAllows(e,recipient.key,config))e.status='inapplicable';effects.push(e);return e;};
+    const record=(key,value,source,more={})=>{source=source||category+'共享效果';const identity=owner+':'+category+':'+source+':'+key,n=identities.get(identity)||0;identities.set(identity,n+1);const e={id:identity+':'+n,legacyId:owner+':'+category+':'+sequence++,owner,category,key,value,source,status:'applied',...more};if(disabled.has(e.id)||!config._supportPanelPass&&disabled.has(e.legacyId))e.status='disabled';if(config._supportPanelPass&&!global.GSupportPanels.recipientAllows(e,recipient.key,config))e.status='inapplicable';if(e.status==='applied'&&config._axisPhase&&!global.GRotation.effectActive(config._axisPhase,e))e.status='expired';effects.push(e);return e;};
     const apply=(key,value,source)=>{if(Number.isFinite(value)&&value){team[key]=(team[key]||0)+value;if(source)notes.push(source+'：'+(E.LABELS[key]||key)+' '+Number(value.toFixed(3)));}};
     const manualTeam=input._teamResolved?input.manualTeam||{}:input.team||{};
     const members=[{c:primary,t:config._supportPanelPass?global.GSupportPanels.primarySource(config):{character:primary.key,homework:!!config.conditions?.homework}}];
@@ -103,7 +103,8 @@
     const need=(t,k)=>{if(config._supportPanelPass)return num(config._sourcePanels?.[t.character]?.total?.[k]);if(config.supportMode==='full'&&!supportInputs(t,config).includes(k))return 0;const p=graph?.panels[t.character],v=p?.total?.[k]??t.panel?.[k];if(v===undefined||v===''||!Number.isFinite(Number(v))||['atk','hp','def'].includes(k)&&Number(v)<=0){errors.push(t.character+' 需要填写用于增益计算的'+fieldNames[k]+'。');return 0;}if(p)global.GSupportPanels.track(p,k,Number(v),'total');return Number(v);};
     const eligible=(t,k,policy='general')=>{if(config._supportPanelPass){const sample=policy==='weaponRefresh'?config._sourceRefreshPanels?.[t.character]:global.GSupportPanels.snapshotPolicies.has(policy)?config._sourceCastPanels?.[t.character]:null;return global.GSupportPanels.read(sample||config._sourcePanels?.[t.character],k,policy);}if(graph){const p=graph.panels[t.character],value=global.GSupportPanels.read(p,k,policy);global.GSupportPanels.track(p,k,value,policy);return value;}if(t.premod?.[k]!==undefined&&t.premod[k]!==''&&!['keySnapshot','peakSnapshot'].includes(policy))return num(t.premod[k]);return need(t,k);};
     const stacks=(t,fallback=0)=>num(t.stacks,fallback);
-    const pushFlat=b=>{if(!(b.value>0))return;const e=record('flat',b.value,b.source,{quota:b.quota,type:'flat',scope:b.scope,reactions:b.reactions,skills:b.skills,elements:b.elements});if(e.status==='applied')flat.push({...b,auditId:e.id,owner,category});};
+    const axisCharges=config._metric?.axis?Object.fromEntries((config.teammates||[]).map((t,i)=>[t.character,config.axisSettings?.teammates?.[i]?.charges])):{};
+    const pushFlat=b=>{if(!(b.value>0))return;const start=axisCharges[owner],quota=start==null||start===''?b.quota:Math.min(b.quota,Math.max(0,num(start,b.quota)));const e=record('flat',b.value,b.source,{quota,type:'flat',scope:b.scope,reactions:b.reactions,skills:b.skills,elements:b.elements});if(e.status==='applied')flat.push({...b,quota,auditId:e.id,owner,category});};
     const addFlat=(t,scope,value,quota,extra={})=>{const resource=config.supportMode==='full'?quota:t.resources===undefined||t.resources===''?quota:num(t.resources);pushFlat({source:t.character,id:t.character,scope,value,quota:resource,...extra});};
     const addDynamic=b=>{const e=record('dynamic',null,b.title,{type:'dynamic',keys:Object.keys(b.data||{})});if(e.status==='applied')dynamic.push({...b,data:Object.fromEntries(Object.entries(b.data||{}).filter(([k])=>!disabled.has(e.id+'|'+k))),auditId:e.id,owner,category});};
     const limitedReaction=b=>{const e=record(b.reaction,b.value,b.source+' '+b.title,{type:'limitedReaction',quota:b.quota});if(e.status==='applied')reactionBonuses.push({...b,auditId:e.id,owner,category});};
@@ -197,7 +198,7 @@
         case '桑多涅':case '旅行者·冰':for(const rx of ['stellarConduct','stellarSwirl','stellarVortex'])add(rx+'Base',Math.min(name==='桑多涅'?14:7,(name==='桑多涅'?.007:.0035)*need(t,'atk')),name+'星辉祝赐');if(name==='桑多涅'&&cons>=1&&castE&&active)stellarBonus(30,name+'C1解算');break;
         case '钟离':if(castE&&cond.shielded)add('kx',20,name+'玉璋护盾');break;
         case '罗莎莉亚':if(castQ){add('cpct',Math.min(15,eligible(t,'cpct','rosariaQ')*.15),name+'Q');if(cons>=6)add('res_physical',20,name+'C6');}break;
-        case '夜兰':if(castQ&&onField)add('allDmg',Math.min(50,1+3.5*stacks(t)),name+'玲珑骰时点');if(cons>=4&&castE&&active)add('hpPct',40,name+'C4满四层');break;
+        case '夜兰':if(castQ&&onField){const elapsed=config._axisPhase?global.GRotation.yelanElapsed(config._axisPhase):stacks(t);if(elapsed>=0)add('allDmg',Math.min(50,1+3.5*elapsed),name+'玲珑骰时点');}if(cons>=4&&castE&&active)add('hpPct',40,name+'C4满四层');break;
         case '坎蒂丝':if(castQ)add('aElementDmg',20+need(t,'hp')*.0005,name+'Q与A4');break;
         case '夏沃蕾':if(full&&count.pyro&&count.electro&&Object.keys(count).every(k=>['pyro','electro'].includes(k))&&active){add('res_pyro',40,name+'超载');add('res_electro',40);if(castE)add('atkPct',Math.min(40,need(t,'hp')/1000),name+'超量弹');if(cons>=6){elementBonus('pyro',20*Math.min(3,stacks(t)),name+'C6');elementBonus('electro',20*Math.min(3,stacks(t)));}}break;
         case '阿贝多':if(castQ||t.transientWisdomActive)add('mastery',125,name+'天慧');if(cons>=4&&castE&&active)add('a3Dmg',30,name+'C4阳华领域');if(cons>=4&&t.silverPlungeActive)add('a3Dmg',30,name+'C4瑰银跳跃');if(cons>=6&&castE&&active&&(cond.crystallizeShield||cond.moonCage))add('allDmg',17,name+'C6结晶盾/月笼');if(hex&&t.homework){const def=need(t,'def');for(const k of ['aDmg','a2Dmg','a3Dmg','eDmg','qDmg']){if(castE)add(k,Math.min(12,def*.004),name+'秘仪阳华');if(t.silverActive&&HEX.includes(primary.key)&&config.conditions.homework)add(k,Math.min(30,def*.01),name+'秘仪瑰银');}}break;
@@ -282,7 +283,11 @@
           const elements=t.scrollElements||[];
           if(t.scrollNightsoulActive&&!NIGHTS.includes(name))errors.push(name+'不能进入夜魂加持，无法触发烬城额外28%。');
           if(!Array.isArray(elements)||elements.length<2||!elements.includes(c.element)||elements.some(k=>!E.ELEMENT[k]||k==='physical'))errors.push('烬城需要勾选本次真实反应涉及的全部元素，至少两种且包括装备者元素。');
-          else for(const e of elements)once('scroll-'+e,'dmg_'+e,(t.scrollBaseExpired?0:12)+(NIGHTS.includes(name)&&t.scrollNightsoulActive?28:0),set);
+          else {
+            const active=key=>!config._axisPhase||global.GRotation.effectActive(config._axisPhase,{owner:name,category,source:set,key:'dmg',value:key});
+            const amount=(!t.scrollBaseExpired&&active(12)?12:0)+(NIGHTS.includes(name)&&t.scrollNightsoulActive&&active(28)?28:0);
+            for(const e of elements)once('scroll-'+e,'dmg_'+e,amount,set);
+          }
         }
         if(set==='悠古的磐岩')once('petra-'+ele,'dmg_'+ele,35,set);
         if(set==='纺月的夜歌'){once('silken-em','mastery',moonsign===2?120:60,set);for(const rx of ['lunarCharged','lunarBloom','lunarCrystallize'])once('gleam-devotion-'+rx,rx,10,set);}

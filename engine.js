@@ -325,7 +325,7 @@
     return /双.{0,3}共鸣|双水[Bb]uff|双水BUFF|双水Buff|班玛希茜|班尼特6命风鹰|队伍中存在三位火雷冰水/.test(t) ||
       false;
   }
-  function paramsFor(config,c,detail,scope) {
+  function paramsFor(config,c,detail,scope,item) {
     let def=RULES[c.key].defParams||{};
     if(typeof def==='function') def=def({weapon:getWeapon(config,c),cons:config.cons||0});
     const rawDetail=typeof detail.params==='function'?detail.params({cons:config.cons||0}):detail.params;
@@ -380,7 +380,7 @@
     if(c.key==='恰斯卡'&&solo)p.ShadowSpirit=false;
     if(c.key==='流浪者'&&solo){p.pyro=false;p.cryo=false;}
     const merged={...p,...(config.parameters?.[scope]||{}),Moonsign:p.Moonsign,Hexenzirkel:p.Hexenzirkel,partySize:p.partySize,partyElements:p.partyElements,mArtisDiffCount:p.mArtisDiffCount,mArtisSameCount:p.mArtisSameCount,liyueCount:p.liyueCount};
-    const metricParams=global.GMetrics?.params(config,c,detail,scope,merged)||merged;
+    const metricParams=global.GMetrics?.params(config,c,detail,scope,merged,item)||merged;
     return global.GCharacterFixes?.params(config,c,detail,scope,metricParams)||metricParams;
   }
   function add(attr,key,value) {
@@ -466,6 +466,9 @@
     const buffs=[...buffList(config),...(scope==='team'?config.teamDynamic||[]:[])].sort((a,b)=>num(a.sort,1)-num(b.sort,1));
     const plan=(config.goal==='single'?[{index:config.singleIndex??config.rotation?.[0]?.index??0,count:1,reaction:config.singleReaction||'native',coverage:num(config.singleCoverage,100),params:config.singleParams||{},teamState:config.singleTeamStateEnabled?config.singleTeamState:undefined,contributorFlatHits:config.singleContributorFlatHits}]:config.rotation||[]).filter(x=>num(x.count)>0);
     if(!plan.length)throw new Error('输出循环中至少需要一个技能。');
+    const axis=config._metric?.axis,phaseCache=new Map();
+    if(axis?.needsHydro&&scope==='team'&&!config.conditions?.hydroMembers)throw new Error('这条兹白输出轴需要队友持续挂水才能打出完整飞踏次数。');
+    const axisPhase=axis&&scope==='team'?global.GRotation.timing(config,config._metric):null;
     const rows=plan.map(item=>{
       const phase=item.teamStateEnabled===false?null:item.teamState;
       let rowConfig=config;
@@ -473,9 +476,13 @@
         const teammates=(config.teammates||[]).map((t,i)=>{const o=phase?.teammates?.[i]||{};const panel=Object.fromEntries(Object.entries(o.panel||{}).filter(([,v])=>v!==''&&v!==undefined));return {...t,...o,character:t.character,weapon:t.weapon,cons:t.cons,refine:t.refine,panel:{...t.panel,...panel}};});
         rowConfig={...config,conditions:{...config.conditions,...phase?.conditions,...(item.params?.currentHpPct!==undefined?{currentHpPct:item.params.currentHpPct}:{})},teammates,manualTeam:{...config.manualTeam,...phase?.manualTeam}};
       }
-      if(global.GTeam)rowConfig=global.GTeam.resolve(rowConfig,{strict:scope==='team'});
+      if(axisPhase){
+        const state=axisPhase(item.axisFrame),key=state.active.join(' ');
+        if(!phaseCache.has(key))phaseCache.set(key,global.GTeam.resolve({...rowConfig,_axisPhase:state},{strict:true}));
+        rowConfig=phaseCache.get(key);
+      }else if(global.GTeam)rowConfig=global.GTeam.resolve(rowConfig,{strict:scope==='team'});
       const detail=resolveDetail(rowConfig,item.index);if(!detail)throw new Error('技能不存在，请重新选择。');
-      const base=paramsFor(rowConfig,c,detail,scope),params={...base,...(item.params||{})};
+      const base=paramsFor(rowConfig,c,detail,scope,item),params={...base,...(item.params||{})};
       for(const k of ['Moonsign','Hexenzirkel','partySize','partyElements','mArtisDiffCount','mArtisSameCount','liyueCount','mavuikaSunfell'])params[k]=base[k];
       const ranges={currentHpPct:[0,100],vesnaOrder:[0,6,true],num1:[1,4,true],num2:[0,3,true],nahidaMarkedEnemies:[0,20,true],BondOfLife:[0,200],mavuikaFightingSpirit:[0,200],mavuikaQBuffDmg:[0,40],neuvChargedHits:[1,100,true],neuvC6ExtraStreams:[0,100,true],skirkSerpent:[0,100],skirkRifts:[0,3,true],skirkStacks:[0,3,true],争胜:[0,config.cons>=1?300:100]};
       if(c.key==='芙宁娜'){ranges.fanfare=[0,config.cons>=1?400:300];ranges.furinaDrainers=[0,base.partySize,true];}
@@ -495,7 +502,7 @@
     const team=scope==='team'?(config.team||{}):{};
     const disabled=[];
     function evaluate(rolls={},trace=false) {
-      let total=0,critical=0;const details=[],activeBuffs=new Set(),usedFlat={};let lastAttr=null;
+      let total=0,critical=0;const details=[],activeBuffs=new Set(),usedFlat={},flatFrames=new Map();let lastAttr=null;
       for(const {item,detail,params,rowConfig,rowBuffs} of rows) {
         for(const source of item.resourceReset||[])delete usedFlat[source];
         if(detail.cons && num(config.cons)<detail.cons)throw new Error('「'+detail.title+'」至少需要C'+detail.cons+'，请检查所选技能与命座。');
@@ -556,6 +563,7 @@
         if(result.kind==='heal'||result.kind==='shield'||typeof result.avg!=='number')throw new Error('治疗或护盾不能作为伤害优化目标。');
         if(forced&&!calls.some(c=>c.forcedApplied))throw new Error('「'+detail.title+'」的实际伤害元素不能触发所选反应，或单人异元素附着尚未开启。混合技能只对可反应的分项应用增幅。');
         for(const f of flats) {
+          if(axis&&f.interval&&item.axisFrame-(flatFrames.get(f.source)??-Infinity)<Math.round(f.interval*60))continue;
           const eligible=calls.map((call,i)=>({call,i})).filter(({call})=>{
             if(call.projection)return false;
             if(call.kind==='indirect'||f.indirectOnly)return false;
@@ -570,7 +578,7 @@
           });
           if(!eligible.length)continue;
           let inputHits=item.flatHits??(config.goal==='single'?config.singleFlatHits:undefined);
-          if((inputHits===undefined||inputHits==='')&&config._metric){let remaining=Math.max(0,f.quota-(usedFlat[f.source]||0));inputHits=calls.map((call,i)=>{if(!eligible.some(e=>e.i===i))return 0;const free=f.freeNormal&&call.tags.some(t=>['a','a2'].includes(t));if(!free&&remaining<=0)return 0;const take=free?1:Math.min(1,remaining/Math.max(1,num(item.count)));if(!free)remaining-=take*Math.max(1,num(item.count));return take;});}
+          if((inputHits===undefined||inputHits==='')&&config._metric){let remaining=Math.max(0,f.quota-(usedFlat[f.source]||0));inputHits=calls.map((call,i)=>{if(!eligible.some(e=>e.i===i))return 0;const free=f.freeNormal&&call.tags.some(t=>['a','a2'].includes(t));if(remaining<=0&&(axis||!free))return 0;const take=free?1:Math.min(1,remaining/Math.max(1,num(item.count)));if(!free)remaining-=take*Math.max(1,num(item.count));return take;});}
           if(inputHits===undefined||inputHits==='')throw new Error(f.source+' 提供限次附加伤害：请填写「'+detail.title+'」每个技能项的实际生效次数，可填0。多种乘区时按分项填数组。');
           if(typeof inputHits==='string'){try{inputHits=JSON.parse(inputHits);}catch{throw new Error('附加伤害次数应填数字或JSON数组，例如 5 或 [3,2]。');}}
           if(inputHits&&typeof inputHits==='object'&&!Array.isArray(inputHits))inputHits=inputHits[f.id];
@@ -586,17 +594,18 @@
           if(f.freeNormal)consumed=eligible.reduce((sum,{call,i})=>sum+(call.tags.some(t=>['a','a2'].includes(t))?0:num(counts[i])),0);
           if(f.preconsumed&&consumed>1+1e-8)throw new Error(f.source+' 本次攻击最多受益一次，不能超过本次已消耗资源。');
           usedFlat[f.source]=(usedFlat[f.source]||0)+(f.preconsumed?0:consumed*num(item.count));
+          if(axis&&f.interval&&consumed)flatFrames.set(f.source,item.axisFrame);
           if(usedFlat[f.source]>f.quota+1e-8)throw new Error(f.source+' 在所选循环使用了'+usedFlat[f.source]+'次附加伤害，超过当前资源 '+f.quota+' 次。请填实际资源或减少受益次数。');
           if(trace&&consumed)activeBuffs.add(f.source+' 限次附加伤害：此项实际 '+consumed+' 次，单次基础值 '+f.value.toFixed(2));
         }
         for(const call of calls)for(const use of call.indirectFlatUsage||[]){usedFlat[use.source]=(usedFlat[use.source]||0)+use.count*num(item.count);if(usedFlat[use.source]>use.quota+1e-8)throw new Error(use.source+' 间接/直接平铺合计超过资源上限 '+use.quota+' 次。');}
         const count=num(item.count);total+=result.avg*count;critical+=(result.dmg??result.avg)*count;
-        if(trace)details.push({title:detail.title,count,avg:result.avg,total:result.avg*count,critical:(result.dmg??result.avg)*count,calls,params,talentLevels:rowTalent.talentLevel,panel:panelValues(attr),artifactCritBonuses,team:scope==='team'?rowConfig.autoTeam:{},teamEffects:scope==='team'?[...(rowConfig.teamEffects||[]).filter(e=>!e.type||e.type==='talent'||e.type==='condition'),...teamApplications,...calls.flatMap(c=>[...(c.teamFlatApplications||[]),...(c.teamReactionApplications||[])])]:[],supportSnapshots:scope==='team'?rowConfig.supportSnapshots||[]:[],source:detail.dmg.toString()});
+        if(trace)details.push({title:axis?item.axisStep+' · '+item.axisName:detail.title,frame:item.axisFrame,axisStep:item.axisStep,count,avg:result.avg,total:result.avg*count,critical:(result.dmg??result.avg)*count,calls,params,talentLevels:rowTalent.talentLevel,panel:panelValues(attr),artifactCritBonuses,team:scope==='team'?rowConfig.autoTeam:{},teamEffects:scope==='team'?[...(rowConfig.teamEffects||[]).filter(e=>e.status!=='expired'&&(!e.type||e.type==='talent'||e.type==='condition')),...teamApplications,...calls.flatMap(c=>[...(c.teamFlatApplications||[]),...(c.teamReactionApplications||[])])]:[],supportSnapshots:scope==='team'?rowConfig.supportSnapshots||[]:[],source:detail.dmg.toString()});
       }
       if(total<=0)throw new Error('当前命座或条件下，该输出循环没有可计算的伤害。');
       if(!trace)return total;
       const reference=outOfCombatPanel(config,rolls,panel,mains);
-      return {total,critical,details,buffs:[...activeBuffs],panel:panelValues(lastAttr),referenceCrit:{cpct:reference.cpct,cdmg:reference.cdmg},scope};
+      return {total,critical,details,buffs:[...activeBuffs],panel:panelValues(lastAttr),referenceCrit:{cpct:reference.cpct,cdmg:reference.cdmg},scope,...(axis?{axis}:{})};
     }
     return {evaluate,character:c,weapon:w,mains,scope,config,disabled};
   }
@@ -637,7 +646,9 @@
   function getDmgFn(attr,ds,config,scope,item,calls,trace,reactionUsage={}) {
     const useReaction=scope==='team'?config.conditions?.teamAura===true:config.conditions?.soloAura===true;
     const ownTalentAssumed=scope==='solo'&&config._metric&&config.metricSettings?.talentMode!=='actual';
+    let hitIndex=0;
     function damage(pct=0,talent=false,rx=false,base=0,mode='talent',dynamic={},paramsOverride={}) {
+      if(config._metric?.axis&&item.hitIndex!==undefined&&hitIndex++!==item.hitIndex)return {avg:0,dmg:0};
       rx=ALIAS[rx]||rx;dynamic=dynamic||{};const params={...ds.params,...(paramsOverride||{})};
       const rxRequested=rx,scene=String(rx).split(',').includes('scene');
       if(scene)rx=String(rx).split(',').filter(x=>x!=='scene').join(',')||false;

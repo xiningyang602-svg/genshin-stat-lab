@@ -39,7 +39,8 @@
   }
   function read(panel,key,consumer='general'){
     if(!panel)return 0;
-    const base=num((consumer==='weaponRefresh'?panel.refreshEligible:snapshotPolicies.has(consumer)?panel.castEligible:panel.eligible)?.[key]??panel.eligible?.[key]);
+    const snapshot=['keySnapshot','peakSnapshot'].includes(consumer)?panel.weaponCastEligible:undefined;
+    const base=num((snapshot||(consumer==='weaponRefresh'?panel.refreshEligible:snapshotPolicies.has(consumer)?panel.castEligible:panel.eligible))?.[key]??panel.eligible?.[key]);
     return base+(consumer==='pruneA4'?(panel.sources||[]).filter(e=>e.stat===key&&e.policy==='nicoleC2').reduce((s,e)=>s+e.points,0):0);
   }
   function track(panel,key,value,consumer){if(!panel)return;panel.reads??=[];if(!panel.reads.some(x=>x.key===key&&x.consumer===consumer&&x.value===value))panel.reads.push({key,value,consumer});}
@@ -136,20 +137,26 @@
       for(const key of req[t.character]||[])if(num(anchor[key])<-.01)errors.push(t.character+'常驻'+labels[key]+'不足以包含已选装备的常驻转化，请核对输入口径');
       panels[t.character]={resident,eligible:{...anchor},total:{...anchor},anchor,white,sources,required:req[t.character]||[],timing:t.character==='尼可'?'E施放时合格攻击；默认先触发可用队伍增益':'伤害发生时；辅助按后台处理'};
     }
-    function collect(name,views,active=c.character,castViews,refreshViews){return g.GTeam.resolve({...c,_scope:'team',_supportPanelPass:true,_statRecipient:name,_panelActive:active,_sourcePanels:views,_sourceCastPanels:castViews,_sourceRefreshPanels:refreshViews,_teamResolved:true,manualTeam:{},team:{},conditions:{...c.conditions,currentHpPct:num(people.find(t=>t.character===active)?.currentHpPct,c.conditions?.currentHpPct??100)}},{strict:false}).teamEffects.filter(e=>isStat(e.key)&&e.status==='applied');}
-    function eligiblePhase(active){
-      const views=clone(panels);for(const t of people){const p=views[t.character];p.eligible=apply(ownDirect({...c,_panelActive:active},t,p.white),p.anchor,p.white,p.sources);p.total={...p.eligible};}
-      const initial=clone(views);for(const t of people){const p=views[t.character];p.eligible=apply(collect(t.character,initial,active).filter(e=>policy(e)==='direct'),p.eligible,p.white,p.sources);p.total={...p.eligible};}
+    function collect(name,views,active=c.character,castViews,refreshViews,phase=c._axisPhase){return g.GTeam.resolve({...c,_axisPhase:phase,_scope:'team',_supportPanelPass:true,_statRecipient:name,_panelActive:active,_sourcePanels:views,_sourceCastPanels:castViews,_sourceRefreshPanels:refreshViews,_teamResolved:true,manualTeam:{},team:{},conditions:{...c.conditions,currentHpPct:num(people.find(t=>t.character===active)?.currentHpPct,c.conditions?.currentHpPct??100)}},{strict:false}).teamEffects.filter(e=>isStat(e.key)&&e.status==='applied');}
+    function eligiblePhase(active,phase=c._axisPhase){
+      const views=clone(panels);for(const t of people){const p=views[t.character];p.eligible=apply(ownDirect({...c,_axisPhase:phase,_panelActive:active},t,p.white),p.anchor,p.white,p.sources);p.total={...p.eligible};}
+      const initial=clone(views);for(const t of people){const p=views[t.character];p.eligible=apply(collect(t.character,initial,active,undefined,undefined,phase).filter(e=>policy(e)==='direct'),p.eligible,p.white,p.sources);p.total={...p.eligible};}
       // Explicit allowed conversion: Engulfing ER→ATK is premod, and Columbina C2 outputs are non-extra.
       for(const t of people){const p=views[t.character],r=num(t.refine,1)-1;if(t.weapon==='薙草之稻光'){const bonus=t.weaponActive===false?0:[30,35,40,45,50][r];p.eligible.recharge=num(p.eligible.recharge,100)+bonus;p.sources.push({owner:t.character,source:'薙草Q充能',stat:'recharge',points:bonus,policy:'direct'});const v=Math.min([80,90,100,110,120][r],Math.max(0,p.eligible.recharge-100)*[.28,.35,.42,.49,.56][r])/100*p.white.atk;p.eligible.atk=num(p.eligible.atk)+v;p.sources.push({owner:t.character,source:'薙草当前充能转攻击',stat:'atk',points:v,policy:'direct'});}p.total={...p.eligible};}
-      const before=clone(views);for(const t of people){const p=views[t.character];p.eligible=apply(collect(t.character,before,active).filter(e=>policy(e)==='columbinaC2'),p.eligible,p.white,p.sources);p.total={...p.eligible};}return views;
+      const before=clone(views);for(const t of people){const p=views[t.character];p.eligible=apply(collect(t.character,before,active,undefined,undefined,phase).filter(e=>policy(e)==='columbinaC2'),p.eligible,p.white,p.sources);p.total={...p.eligible};}return views;
     }
     const activeNow=c._metric?.offField?'':c.character,current=eligiblePhase(activeNow),castViews={},refreshViews={};
+    const sampleAt=(name,kind)=>{const state=c._axisPhase?.castStates?.[name]?.[kind];return state?{...c._axisPhase,active:state}:undefined;};
+    const roleCasts={'尼可':'e','枫原万叶':'skill','砂糖':'skill','罗莎莉亚':'q'};
     for(const t of people){
-      if(['尼可','枫原万叶','砂糖','罗莎莉亚'].includes(t.character)||['圣显之钥','岩峰巡歌'].includes(t.weapon))castViews[t.character]=eligiblePhase(t.character)[t.character];
-      if(autoWeapons.has(t.weapon))refreshViews[t.character]=eligiblePhase(t.weaponRefreshPhase==='onField'?t.character:activeNow)[t.character];
+      const name=t.character,event=roleCasts[name],weaponSnapshot=['圣显之钥','岩峰巡歌'].includes(t.weapon);
+      if(event||weaponSnapshot){
+        castViews[name]=eligiblePhase(name,sampleAt(name,event||'weapon'))[name];
+        if(event&&weaponSnapshot&&c._axisPhase)castViews[name].weaponCastEligible=eligiblePhase(name,sampleAt(name,'weapon'))[name].eligible;
+      }
+      if(autoWeapons.has(t.weapon))refreshViews[name]=eligiblePhase(t.weaponRefreshPhase==='onField'?name:activeNow,sampleAt(name,'refresh'))[name];
     }
-    for(const t of people){const p=current[t.character];p.castEligible=castViews[t.character]?.eligible;p.castSources=castViews[t.character]?.sources;p.refreshEligible=refreshViews[t.character]?.eligible;p.refreshSources=refreshViews[t.character]?.sources;
+    for(const t of people){const p=current[t.character];p.castEligible=castViews[t.character]?.eligible;p.weaponCastEligible=castViews[t.character]?.weaponCastEligible;p.castSources=castViews[t.character]?.sources;p.refreshEligible=refreshViews[t.character]?.eligible;p.refreshSources=refreshViews[t.character]?.sources;
       if(['圣显之钥','岩峰巡歌'].includes(t.weapon))p.timing+='；'+t.weapon+'已在持有者前台、上述队伍增益有效时满层触发并保存取样值，不随后续属性实时改变';
       if(autoWeapons.has(t.weapon))p.timing+='；'+t.weapon+'采用最近一次10秒刷新值，刷新时持有者在'+(t.weaponRefreshPhase==='onField'?'前台':'后台')+'，该轮固定增益保留12秒';
       panels[t.character]=p;

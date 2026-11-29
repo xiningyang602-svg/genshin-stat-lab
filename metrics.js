@@ -1,8 +1,9 @@
 /* Fixed damage benchmarks. Each benchmark uses the same definition in solo/team.
  * References and independent checks: research/*-metrics-audit.md and
- * research/sandrone-crosscheck.md. No player rotation is inferred. */
+ * research/sandrone-crosscheck.md. Time-aware presets are built in rotations.js. */
 (function(g){
   'use strict';
+  if(!g.GRotation&&typeof require==='function')require('./rotations.js');
   const E=g.GEngine,R=g.GRULES,D=g.GDATA,clone=o=>JSON.parse(JSON.stringify(o));
   const row=(index,params={},count=1)=>({index,count,reaction:'native',coverage:100,params});
   const ownDefaults={
@@ -133,7 +134,7 @@
     };
     return fields[config.character]||[];
   }
-  function definitions(config){
+  function fixedDefinitions(config){
     const key=config.character,cons=Number(config.cons)||0;
     const make=(id,title,entries,extra={})=>({id,title,entries,...extra});
     if(key==='米提亚'){
@@ -214,11 +215,13 @@
     if(!result.length){const i=R[key].details.findIndex(d=>E.isDamageDetail(d)&&(d.cons||0)<=cons);if(i>=0)result.push(make('detail-'+i,E.resolveDetail(config,i).title,[row(i)]));}
     return result;
   }
+  function definitions(config){return [...fixedDefinitions(config),...(g.GRotation?.definitions(config)||[])];}
   function selected(config){const list=definitions(config),ids=config.metricIds;if(Array.isArray(ids))return list.filter(m=>ids.includes(m.id));const recommended=list.filter(m=>m.recommended);return recommended.length?recommended:list.slice(0,2);}
   function definition(config,id){return definitions(config).find(m=>m.id===id);}
   function configFor(config,metric){
     const m=typeof metric==='string'?definition(config,metric):metric;if(!m)throw Error('请选择当前角色有效的伤害指标。');
-    const cfg=clone(config);cfg._metric=clone(m);cfg.goal='rotation';cfg.rotation=clone(m.entries);cfg.conditions={...cfg.conditions};
+    const {entries,...metadata}=m,cfg=clone(config);cfg._metric=clone(m.axis?metadata:m);cfg.goal='rotation';cfg.rotation=clone(entries);cfg.conditions={...cfg.conditions};
+    if(m.axis?.needsHydro){cfg.conditions.moonCage=true;cfg.conditions.geoShredActive=true;}
     if(m.offField)cfg.conditions.onField=false;
     if(/激化/.test(m.title))cfg.conditions.quicken=true;
     if(m.reaction||/蒸发|融化|激化|扩散|绽放|感电|燃烧|丰穰|超载|碎冰|超导/.test(m.title)){cfg.conditions.soloAura=true;cfg.conditions.teamAura=true;}
@@ -246,8 +249,9 @@
     }
     return v;
   }
-  function params(config,c,detail,scope,p){
+  function params(config,c,detail,scope,p,item){
     const metric=config._metric;if(!metric)return p;
+    const event=item?.metricEvent??metric.event;
     const s=settings(config),v={...defaultStates(config),...gearStates(config,metric),...s.states};
     const assumeParty=scope==='solo'&&s.talentMode==='benchmark';
     v.metricAssumeParty=assumeParty;
@@ -296,7 +300,7 @@
     if(c.key==='哥伦比娅'&&metric.reaction)Object.assign(v,{columbinaDewRemaining:Math.max(1,Number(v.columbinaDewRemaining)||0),columbinaC4ProcAvailable:true});
     if(c.key==='菈乌玛'&&detail.resource==='laumaC6N')Object.assign(v,{laumaHymnActive:true,laumaHymnRemaining:1});
     // A fixed benchmark determines the one-use event after full/default/custom state merging.
-    if(c.key==='兹白'){v.cons_1=metric.event==='zibai-first'&&config.cons>=1;v.skills_1=['zibai-first','zibai-later'].includes(metric.event);v.cons_2=v.skills_1&&config.cons>=2;v.zibaiC4Splendor=metric.event==='zibai-n4-enhanced'&&config.cons>=4;}
+    if(c.key==='兹白'){v.cons_1=event==='zibai-first'&&config.cons>=1;v.skills_1=['zibai-first','zibai-later'].includes(event);v.cons_2=v.skills_1&&config.cons>=2;v.zibaiC4Splendor=event==='zibai-n4-enhanced'&&config.cons>=4;}
     if(c.key==='玛拉妮')v.mualaniFirstBite=metric.event==='mualani-first';
     if(c.key==='法尔伽')v.varkaC1WineAvailable=metric.event==='varka-enhanced';
     if(c.key==='神里绫华')v.ayakaC6Active=metric.event==='ayaka-enhanced';
@@ -305,7 +309,7 @@
     if(c.key==='申鹤')v.shenheC4Consume=metric.event==='shenhe-enhanced';
     if(c.key==='莫娜')v.monaC6ChargedStacks=metric.event==='mona-enhanced'?Math.max(0,Math.min(3,Number(s.states.monaC6ChargedStacks??3))):0;
     if(c.key==='恰斯卡')v.chascaC6OnslaughtActive=metric.event==='chasca-enhanced';
-    v.metricEvent=metric.event;
+    v.metricEvent=event;
     if(metric.needsMoonsign2&&moonsign<2)throw Error(scope==='team'
       ?'该指标需要满辉，当前队伍未满足，请调整队友。'
       :'该指标需要满辉，当前单人条件未满足。');
@@ -315,6 +319,7 @@
     return {...p,...v,Moonsign:moonsign,Hexenzirkel:hex,partySize:p.partySize,partyElements:p.partyElements,mArtisDiffCount:p.mArtisDiffCount,mArtisSameCount:p.mArtisSameCount,liyueCount:p.liyueCount};
   }
   function describe(config,metric,scope='both'){
+    if(metric.axis)return [metric.axis.sequence,metric.axis.note];
     const s=settings(config),notes=[],teamOnly=scope==='team';
     notes.push(s.ownBuffMode==='full'?'自身天赋与可用增伤采用合法满效果；命座未解锁、互斥分支、额外攻击段数和真实属性转化不因此放宽。':'自身增益使用自定义状态。');
     if(teamOnly)notes.push('天赋资格与元素共鸣按实际队伍判断。');

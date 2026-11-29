@@ -33,6 +33,9 @@
     for(const key of ['conditions','mains','panel','panelSettings','panelExtra','artifactPanel','talents','minRecharge','reservedRechargeRolls','customWeapon'])out[key]={...base[key],...(input[key]||{})};
     out.parameters={solo:{},team:{},...(input.parameters||{})};
     out.metricSettings=M.settings(out);
+    const axis=input.axisSettings;
+    if(axis&&typeof axis==='object'&&!Array.isArray(axis))out.axisSettings={...axis,teammates:Array.isArray(axis.teammates)?axis.teammates.slice(0,3).map(t=>t&&typeof t==='object'&&!Array.isArray(t)?{...t}:{}):[]};
+    else delete out.axisSettings;
     if(out.metricIds!==undefined&&(!Array.isArray(out.metricIds)||out.metricIds.length>40||out.metricIds.some(id=>typeof id!=='string')))throw new Error('伤害指标列表无效。');
     if(!input.metricRevision&&Array.isArray(out.metricIds)){
       const ids=new Set(out.metricIds),addPair=(old,id)=>{if(ids.has(old))ids.add(id);},cons=Number(out.cons)||0;
@@ -55,7 +58,7 @@
     return out;
   }
   function get(path,obj=config){return path.split('.').reduce((o,k)=>o?.[k],obj);}
-  function set(path,value,obj=config){const keys=path.split('.');let a=obj;for(let i=0;i<keys.length-1;i++){const k=keys[i];if(a[k]===undefined)a[k]=/^\d+$/.test(keys[i+1])?[]:{};a=a[k];}a[keys.at(-1)]=value;}
+  function set(path,value,obj=config){const keys=path.split('.');let a=obj;for(let i=0;i<keys.length-1;i++){const k=keys[i];if(a[k]==null)a[k]=/^\d+$/.test(keys[i+1])?[]:{};a=a[k];}a[keys.at(-1)]=value;}
   function clear(path){const keys=path.split('.'),key=keys.pop(),parent=get(keys.join('.'));if(parent)delete parent[key];}
   function save(){try{localStorage.setItem(storageKey,JSON.stringify(config));}catch{}}
   const fmt=(n,d=0)=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:d,minimumFractionDigits:d});
@@ -141,6 +144,44 @@
   function metricsCard(){
     const list=M.definitions(config),selected=new Set(M.selected(config).map(m=>m.id));
     return card('角色伤害指标','<div class="metric-choices">'+list.map(m=>'<label class="metric-choice"><input type="checkbox" data-metric-id="'+esc(m.id)+'"'+(selected.has(m.id)?' checked':'')+'><span>'+esc(m.title)+(m.reaction?'<small>'+esc(M.names[m.reaction])+'场景自动成立</small>':'')+'</span></label>').join('')+'</div>',{tag:'DAMAGE BENCHMARKS'});
+  }
+  function axisSettingsCard(){
+    const axes=(tab==='weapons'?[activeMetric()]:M.selected(config)).filter(m=>m?.axis);
+    if(!axes.length)return '';
+    const A=window.GRotation,o=config.axisSettings||{};
+    const axis=axes.find(m=>m.id===goal)||axes[0];
+    const plan=axes.map(m=>'<div><strong>'+esc(m.title.replace('一轮总伤 · ',''))+'</strong><span>'+esc(m.axis.sequence)+'</span></div>').join('');
+    const has=id=>axes.some(m=>m.id===id);
+    const mainField=(label,key,value,min,max)=>field(label,'axisSettings.'+key,'number',{value,min,max,step:1});
+    let main='';
+    if(config.character==='丝柯克'){
+      if(has('axis-skirk-burst')||has('axis-skirk-hybrid'))main+=mainField('长E吸收裂隙','skirkOpeningRifts',o.skirkOpeningRifts??3,config.cons>=2?0:1,3);
+      if(has('axis-skirk-field')||has('axis-skirk-hybrid'))main+=mainField('站场吸收裂隙','skirkFieldRifts',o.skirkFieldRifts??3,1,3);
+      if(has('axis-skirk-hybrid'))main+=mainField('Q灭后普攻套数','skirkHybridChains',o.skirkHybridChains??3,1,3);
+    }
+    if(config.character==='桑多涅'){
+      main+=mainField('第几次E后放Q','sandroneBurstAfter',o.sandroneBurstAfter??1,1,config.cons>=1?2:3);
+      main+=mainField('开场已有改进战术','sandroneOpeningTactics',o.sandroneOpeningTactics??0,0,10);
+    }
+    if(config.character==='兹白')main+=check('月笼共鸣及时刷新「太阴降」','axisSettings.zibaiMoonfallRefresh',o.zibaiMoonfallRefresh!==false);
+    const support=(config.teammates||[]).map((t,i)=>{
+      if(!t.character)return '';
+      const s=A.relativeTiming(config,axis,i),path='axisSettings.teammates.'+i+'.',key='axis-timing:'+tab+':'+i,resource=window.GTeam.resourceNames[t.character];
+      const time=(name,key,value)=>field(name,path+key,'number',{value,min:-30,max:30,step:.05});
+      const duration=(name,key,value)=>field(name,path+key,'number',{value:value??'',min:0,max:60,step:.1,placeholder:'沿用当前状态'});
+      return `<details class="method-details axis-support" data-card-title="${esc(key)}"${openedCards.get(key)?' open':''}><summary>${esc(t.character)}</summary><div class="fields">
+        ${time('E效果起点（秒）','e',s.e)}${time('Q效果起点（秒）','q',s.q)}
+        ${t.weapon?time('武器效果起点（秒）','weapon',s.weapon):''}${t.set&&t.set!=='none'?time('套装效果起点（秒）','set',s.set):''}
+        ${t.character==='申鹤'?field('施放方式',path+'shenhe','text',{options:[['','随输出轴'],['tap','点按 · 5 次 / 10 秒'],['hold','长按 · 7 次 / 15 秒']],value:o.teammates?.[i]?.shenhe??''}):''}
+        ${resource?field(t.character==='沃雅妮莎'?'主C可用领唱次数':resource[0],path+'charges','number',{min:0,max:60,step:1,placeholder:'按所选增益状态'}) : ''}
+        ${duration('角色增益最长覆盖（秒）','other',s.other)}
+        ${t.weapon?duration('武器持续（秒）','weaponDuration',s.weaponDuration):''}
+        ${['漩流颂歌','霜结的誓金枝'].includes(t.weapon)?time('武器最后刷新（秒）','weaponEnd',Number((s.weapon+s.weaponRefresh).toFixed(2))):''}
+        ${t.set&&t.set!=='none'?duration('套装持续（秒）','setDuration',s.setDuration):''}
+        ${s.refreshable?time('套装最后刷新（秒）','setEnd',Number((s.set+s.setRefresh).toFixed(2))):''}</div></details>`;
+    }).join('');
+    return card('一轮输出轴与增益时间',`<div class="axis-plan">${plan}</div>${main?'<div class="fields axis-inputs">'+main+'</div>':''}
+      ${support?'<p class="help">0 秒为主C进场开打（丝柯克大招接站场以 Q 灭起手为 0 秒）。队友增益按有效时间和剩余次数结算，可展开调整。未设持续时间的效果沿用已选状态。</p>'+support:''}`,{detail:true,stateKey:'rotation-settings:'+tab});
   }
   function metricSettingsCard(){
     const selected=tab==='weapons'?[activeMetric()].filter(Boolean):M.selected(config),first=activeMetric()||M.definitions(config)[0],preview=first?{...config,_metric:first}:config,s=M.settings(preview),v={...M.defaultStates(preview),...M.gearStates(preview,first||{}),...s.states};
@@ -351,9 +392,31 @@
         <div><dt>期望伤害</dt><dd class="damage-big num">${fmt(result.total)}</dd></div>
         <div><dt>全暴击伤害</dt><dd class="team-critical-damage num">${fmt(result.critical)}</dd></div>
       </dl>
-      ${skirkResultState(result)}${critPanel(result)}
+      ${result.axis?axisBreakdown(result):skirkResultState(result)}${critPanel(result)}
       <div class="result-bottom">沙 ${esc(E.LABELS[mains?.sands])} / 杯 ${esc(E.LABELS[mains?.goblet])} / 冠 ${esc(E.LABELS[mains?.circlet])}</div>
     </section>`;
+  }
+  function axisBreakdown(result,weapon=''){
+    if(!result.axis)return '';
+    const groups=new Map();
+    for(const hit of result.details){
+      const step=groups.get(hit.axisStep)||[];
+      step.push(hit);
+      groups.set(hit.axisStep,step);
+    }
+    const end=result.details.at(-1).frame/60;
+    const key='axis-breakdown:'+tab+':'+weapon;
+    const header='<thead><tr><th scope="col">招式</th><th scope="col">命中数</th><th scope="col">期望伤害</th><th scope="col">全暴击</th></tr></thead>';
+    const rows=[...groups].map(([name,hits])=>`<tr><th scope="row">${esc(name)}</th><td class="num">${hits.length}</td><td class="num">${fmt(hits.reduce((n,h)=>n+h.total,0))}</td><td class="num">${fmt(hits.reduce((n,h)=>n+h.critical,0))}</td></tr>`).join('');
+    const time=hit=>fmt(hit.frame/60,2);
+    const byHit=result.details.map(hit=>{
+      const effects=hit.teamEffects.filter(e=>e.type==='flat'&&e.count>0).map(e=>e.owner+' ×'+fmt(e.count));
+      return `<tr><td class="num">${time(hit)}</td><th scope="row">${esc(hit.title)}</th><td class="num">${fmt(hit.critical)}</td><td>${esc(effects.join('、')||'—')}</td></tr>`;
+    }).join('');
+    return `<div class="axis-result"><p class="axis-result-sequence">${esc(result.axis.sequence)}</p><p class="help">${result.details.length} 段命中 · ${fmt(end,2)} 秒至最后命中，只计主C对单个敌人的自身伤害。</p><p class="help">${esc(result.axis.note)}</p>
+      <details class="method-details" data-card-title="${esc(key)}"${openedCards.get(key)?' open':''}><summary>查看分段伤害</summary>
+      <div class="table-wrap"><table class="data-table axis-table">${header}<tbody>${rows}</tbody></table></div>
+      <details class="method-details"><summary>逐次命中与限次增益</summary><div class="table-wrap"><table class="data-table axis-table"><thead><tr><th scope="col">时间（秒）</th><th scope="col">命中</th><th scope="col">暴击伤害</th><th scope="col">限次来源</th></tr></thead><tbody>${byHit}</tbody></table></div></details></details></div>`;
   }
   function allocationCard(result) {
     const entries=Object.entries(result.allocation).sort((a,b)=>b[1]-a[1]);
@@ -510,7 +573,7 @@
       const allocationText=allocation.map(([k,n])=>'<span>'+esc(E.LABELS[k])+' <b class="num">'+fmt(n,2)+'</b> 条</span>').join('');
       const max=Math.max(1,...allocation.map(([,n])=>n)),bars=allocation.map(([k,n])=>'<div class="comparison-roll"><span>'+esc(E.LABELS[k])+'</span><div class="bar-track"><div class="bar-fill team" style="width:'+100*n/max+'%"></div></div><b class="num">'+fmt(n,2)+'</b></div>').join('');
       const trace=r.details.map(d=>'<details class="method-details"><summary>'+esc(d.title)+'</summary>'+d.calls.map(callFormula).join('')+'</details>').join('');
-      return '<article class="weapon-result" data-weapon-result="'+index+'"><div class="weapon-result-top"><div><strong>'+esc(row.weapon)+'</strong><small>精炼'+row.refine+'</small></div><span class="num weapon-damage">'+fmt(r.total)+'</span><strong class="num weapon-percent">'+fmt(row.percentage,1)+'%</strong></div><div class="comparison-ratio-track" role="img" aria-label="相对最高期望伤害'+fmt(row.percentage,1)+'%"><span style="width:'+row.percentage+'%"></span></div><div class="comparison-mains"><span>主属性</span>'+labels.map(slot=>'<span>'+names[slot]+' '+esc(E.LABELS[r.mains[slot]])+'</span>').join('')+'</div><div class="comparison-allocation">'+allocationText+'</div><details class="method-details comparison-detail" data-card-title="'+esc(key)+'"'+(openedCards.get(key)?' open':'')+'><summary>分配详情与结算属性</summary><div class="comparison-detail-body">'+settlementCaption(r,r.marginal)+bars+critPanel(r)+'<p class="help">全暴击伤害 <strong class="num">'+fmt(r.critical)+'</strong> · 合计 '+fmt(Object.values(r.allocation).reduce((a,b)=>a+b,0),2)+' 有效词条</p>'+trace+'</div></details></article>';
+      return '<article class="weapon-result" data-weapon-result="'+index+'"><div class="weapon-result-top"><div><strong>'+esc(row.weapon)+'</strong><small>精炼'+row.refine+'</small></div><span class="num weapon-damage">'+fmt(r.total)+'</span><strong class="num weapon-percent">'+fmt(row.percentage,1)+'%</strong></div><div class="comparison-ratio-track" role="img" aria-label="相对最高期望伤害'+fmt(row.percentage,1)+'%"><span style="width:'+row.percentage+'%"></span></div><div class="comparison-mains"><span>主属性</span>'+labels.map(slot=>'<span>'+names[slot]+' '+esc(E.LABELS[r.mains[slot]])+'</span>').join('')+'</div><div class="comparison-allocation">'+allocationText+'</div><details class="method-details comparison-detail" data-card-title="'+esc(key)+'"'+(openedCards.get(key)?' open':'')+'><summary>分配详情与结算属性</summary><div class="comparison-detail-body">'+settlementCaption(r,r.marginal)+bars+critPanel(r)+'<p class="help">全暴击伤害 <strong class="num">'+fmt(r.critical)+'</strong> · 合计 '+fmt(Object.values(r.allocation).reduce((a,b)=>a+b,0),2)+' 有效词条</p>'+(r.axis?axisBreakdown(r,key):trace)+'</div></details></article>';
     }).join('');
     const success=data.rows.filter(row=>row.result);comparisonAudit=Math.max(0,Math.min(comparisonAudit,success.length-1));
     const logs=success.length?teamReport(success[comparisonAudit].result,{prefix:'<div class="field"><label for="comparison-audit">查看武器</label><select id="comparison-audit" data-comparison-audit>'+success.map((row,i)=>option(i,row.weapon+' · 精炼'+row.refine,comparisonAudit)).join('')+'</select></div>',stateKey:'team-report:weapons'}):'';
@@ -519,7 +582,7 @@
   function comparisonPage(){
     const s=comparisonSettings();
     const conditions=card('对比条件','<div class="fields comparison-conditions">'+field('伤害指标','weaponComparison.metricId','text',{wide:true,options:M.definitions(config).map(m=>[m.id,m.title])})+field('有效副词条总数','budget','number',{min:0,max:60,step:.1})+'</div>');
-    return '<div class="comparison-page"><h2>组队武器对比</h2>'+comparisonCharacterCard()+'<div class="comparison-team">'+teammatesCard()+'</div>'+conditions+'<div class="comparison-extra">'+metricSettingsCard()+manualBuffCard()+buffsCard()+contributorsCard()+'</div><div class="comparison-bottom"><aside>'+comparisonWeaponCard()+'</aside><section class="results '+(dirty?'stale':'')+'"><div class="calculate-line"><span class="status-msg">'+(busy?'正在逐把武器重新优化…':dirty&&results.weapons?'配置已变化，请重新计算':'')+'</span><button class="soft-btn" data-action="weapon-csv"'+(!results.weapons||dirty||busy?' disabled':'')+'>导出结果</button></div>'+(busy?'<div class="progress"><div style="width:'+progress+'%"></div></div>':'')+(error?'<div class="error" role="alert">'+esc(error)+'</div>':'')+comparisonResults()+'</section></div></div>';
+    return '<div class="comparison-page"><h2>组队武器对比</h2>'+comparisonCharacterCard()+'<div class="comparison-team">'+teammatesCard()+'</div>'+conditions+'<div class="comparison-extra">'+axisSettingsCard()+metricSettingsCard()+manualBuffCard()+buffsCard()+contributorsCard()+'</div><div class="comparison-bottom"><aside>'+comparisonWeaponCard()+'</aside><section class="results '+(dirty?'stale':'')+'"><div class="calculate-line"><span class="status-msg">'+(busy?'正在逐把武器重新优化…':dirty&&results.weapons?'配置已变化，请重新计算':'')+'</span><button class="soft-btn" data-action="weapon-csv"'+(!results.weapons||dirty||busy?' disabled':'')+'>导出结果</button></div>'+(busy?'<div class="progress"><div style="width:'+progress+'%"></div></div>':'')+(error?'<div class="error" role="alert">'+esc(error)+'</div>':'')+comparisonResults()+'</section></div></div>';
   }
   function formulasPage() {
     function formula(title,eq,body){return '<section class="card formula-card"><div class="card-head"><h3>'+title+'</h3><span class="section-tag">FORMULA</span></div><div class="formula-body"><div class="equation">'+eq+'</div>'+body+'</div></section>';}
@@ -549,7 +612,7 @@
     const status=busy?'正在计算…':dirty?'配置已变化，请重新计算':'';
     const canExport=M.selected(config).some(metric=>{const r=teamResult(mode,metric.id);return r&&!r.error;});
     const sidebar=characterCard()+(optimized?'':panelCard())+artifactsCard()+
-      (optimized?budgetCard():'')+metricsCard()+metricSettingsCard()+teammatesCard()+manualBuffCard()+buffsCard()+contributorsCard();
+      (optimized?budgetCard():'')+metricsCard()+metricSettingsCard()+teammatesCard()+axisSettingsCard()+manualBuffCard()+buffsCard()+contributorsCard();
     return `<div class="layout">
       <aside class="sidebar">${sidebar}</aside>
       <section class="results team-results${dirty?' stale':''}">
@@ -723,10 +786,11 @@
       }
       if(/^teammates\.\d\.character$/.test(path)){
         const i=Number(path.split('.')[1]),key=el.value;config.teammates[i]=key?{character:key,cons:0,weapon:'',refine:1,talents:{a:key==='瓦列里'?10:1,e:10,q:10},panel:{},premod:{},set:'none',stacks:'',resources:'',weaponStacks:0,projectionCasts:1,projectionTimingVerified:false,uptime:100,mode:key==='申鹤'?'tap':key==='哥伦比娅'?'lunarCharged':key==='奥黛塔'?'stellarConduct':key==='米提亚'?'steady':'',element:'',castE:false,castQ:false,characterActive:false,weaponActive:false,setActive:false,homework:false,manualVerified:false}:{};
+        if(config.axisSettings?.teammates)delete config.axisSettings.teammates[i];
       }
       if(/^teammates\.\d\.character$/.test(path)){const names=[config.character,...config.teammates.map(t=>t.character)];for(const t of config.teammates)if(t.buffTarget&&(!names.includes(t.buffTarget)||t.buffTarget===t.character))t.buffTarget=config.character;}
       if(path==='setChoice')config.sets=el.value==='two'?[{name:'',count:2},{name:'',count:2}]:[];
-      markDirty();if(el.tagName==='SELECT'||el.type==='checkbox'||el.dataset.talentUplift!==undefined||path.startsWith('metricSettings.'))render();
+      markDirty();if(el.tagName==='SELECT'||el.type==='checkbox'||el.dataset.talentUplift!==undefined||path.startsWith('metricSettings.')||path.startsWith('axisSettings.'))render();
     }
     if(el.dataset.buffId){if(el.dataset.buffId.startsWith('self:'))customSelfFor('metricSettings.ownBuffMode');const ids=new Set(config.disabledBuffs||[]);el.checked?ids.delete(el.dataset.buffId):ids.add(el.dataset.buffId);config.disabledBuffs=[...ids];markDirty();render();}
     if(el.dataset.jsonScope||el.dataset.rowParams!==undefined||el.hasAttribute('data-single-params')){

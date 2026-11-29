@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "639cfaafeb2a55d22d7b01253b41a6fbf2fe0752",
+  "sourceCommit": "0134405fb017e457120c5d1611b0d08163171a10",
   "files": [
     {
       "path": "app.js",
-      "bytes": 119042,
-      "sha256": "46786f58d52fa3ff140db5009cfe7911fe6f1b47eb15edbf272471cd5ae5721d"
+      "bytes": 125417,
+      "sha256": "0a30d20586583042cd864c7ba33c7315837af9b76db322aa0b213147e13cd678"
     },
     {
       "path": "appearance.css",
@@ -33,13 +33,13 @@
     },
     {
       "path": "engine.js",
-      "bytes": 99713,
-      "sha256": "01fc33c9fbd40f53d701b9788a2e4170d4e33e9e27dc5463fce0d5c4e31b509f"
+      "bytes": 100810,
+      "sha256": "13bf13e4859b1f0fa0103f75a77c400e9c7264401171502e3d488675d38be57b"
     },
     {
       "path": "index.html",
-      "bytes": 1958,
-      "sha256": "02c711795b073438b882272e900251587dbea4c441c0ab6e22829780612dc5d1"
+      "bytes": 2052,
+      "sha256": "8a268ce79fcfd0ba8657fc097012e9b2a816efac09b58da411942d279935e541"
     },
     {
       "path": "mechanisms.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "metrics.js",
-      "bytes": 40930,
-      "sha256": "b18822496450b3ddc15646de204084f32e38c997da4940bcbae0ab65299fe99c"
+      "bytes": 41364,
+      "sha256": "829ebeae09f693529b11061d11b16b2e1df93466b0f25c67a9832c39fc63e5b5"
     },
     {
       "path": "panel-import.js",
@@ -67,14 +67,19 @@
       "sha256": "cb372246d267af18da10873be520315769976be6e89b162879a42f1827399e4d"
     },
     {
+      "path": "rotations.js",
+      "bytes": 19588,
+      "sha256": "f23de83a4745b24b761c3d677e92d46233f5a387dbdd7df32ec8f585f930a373"
+    },
+    {
       "path": "settlement-panel.js",
       "bytes": 4435,
       "sha256": "3876cd6cde83d17ba3feebd8f61b647163feab0f264ca36a5b1ad5589931e702"
     },
     {
       "path": "style.css",
-      "bytes": 24360,
-      "sha256": "061cc423acde9faeb219b373293a6393b4a1b854642a89d85aec1d0476021f4d"
+      "bytes": 24966,
+      "sha256": "c88b71b18ac227e58f79b88da8ec3848b056b009f24853f3f4b5b3e9bed9c844"
     },
     {
       "path": "substat-score.js",
@@ -83,23 +88,23 @@
     },
     {
       "path": "support-panels.js",
-      "bytes": 23201,
-      "sha256": "97c182d2843e852b16cb0a2cbcc549d555f100dddcd4eb89070a0f5ff2145dd8"
+      "bytes": 23941,
+      "sha256": "c31607dd197cf12307290d7cec8d17a437a17e18992c3d69c3e5093647ea42b7"
     },
     {
       "path": "support-presets.js",
-      "bytes": 20236,
-      "sha256": "ddcd846509e2da2917323b290278681c93d21390772a1b4b2bcd22aef698dd6b"
+      "bytes": 20387,
+      "sha256": "478794181188b5d953e1ef62d1e2b439015476d94b80f151b563b1bb79f9f2a4"
     },
     {
       "path": "team.js",
-      "bytes": 62742,
-      "sha256": "6daa0a3b15dfcfc52396d9cc1f1b5539f75e5dfd29718dd38a1bbf795525bb87"
+      "bytes": 63481,
+      "sha256": "fca5c5662586728bc1533e848409e8fc2719889a858fc9090de3a292612aa760"
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 14897737,
-      "sha256": "7ae3daedf0fec8ba779d032db40da8e3f535167c59f95cd361831d9fafe76870"
+      "bytes": 14908772,
+      "sha256": "a5c64c50d8b5b5dadc01f300b09f1052f0b6eff908f2ed597e83a435f0a0219b"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -108,8 +113,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 32125,
-      "sha256": "eec2d64542e4d349a498f640e5680f7bb78a6b17ca63e57f80695fc3a78d139f"
+      "bytes": 32880,
+      "sha256": "c1eea448ce50417928e2074d7978f03b87e8c9329cd184f6f4eec69ef3c6d276"
     },
     {
       "path": "v72.js",

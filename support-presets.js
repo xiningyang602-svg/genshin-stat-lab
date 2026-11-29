@@ -32,7 +32,7 @@
     if(cond.shielded&&elements.has('geo')){cond.geoShredActive=true;cond.crystallizeShield=true;}
     if((c.teammates||[]).some(t=>t.character==='多莉'&&num(t.cons)>=4))cond.currentEnergyPct=c.weapon==='破魔之弓'?100:0;
     if(people.filter(p=>T?.MOON.includes(p.key)).length>=2)cond.lastNonMoonCaster??='auto';
-    c.teammates=(c.teammates||[]).map(t=>{
+    c.teammates=(c.teammates||[]).map((t,i)=>{
       if(!t.character)return t;
       const x={...t,panel:{...t.panel},premod:{...t.premod},castE:true,castQ:true,characterActive:true,weaponActive:true,setActive:true,uptime:100,homework:T?.HEX.includes(t.character)||false,weaponStacks:3,scrollBaseExpired:false,scrollNightsoulActive:T?.NIGHTS.includes(t.character)||false,silverActive:true,transientWisdomActive:true,silverPlungeActive:true};
       const caps={芙宁娜:num(t.cons)>=1?400:300,伊安珊:54,茜特菈莉:40,奥黛塔:num(t.cons)>=1?6:4,夜兰:14,夏沃蕾:3,艾尔海森:3,菈乌玛:18,云堇:30,沃雅妮莎:cond.onField?25:10};
@@ -42,7 +42,10 @@
       x.scrollElements=[...new Set([own,x.element, ...(s.ss?['cryo','anemo']:s.sc?['cryo','electro']:[])])].filter(Boolean);
       if(x.scrollElements.length<2)x.scrollElements.push(own==='hydro'?'electro':'hydro');
       x.reactionElements=[...new Set(['electro',x.element])];if(x.reactionElements.length<2)x.reactionElements.push('hydro');
-      if(t.character==='申鹤')x.mode=/普攻|普通攻击|重击|下落|N1/.test(s.title)?'hold':'tap';
+      if(t.character==='申鹤'){
+        x.mode=c._metric?.axis?g.GRotation.relativeTiming(c,c._metric,i).shenhe:/普攻|普通攻击|重击|下落|N1/.test(s.title)?'hold':'tap';
+        x.resources=x.mode==='hold'?7:5;
+      }
       if(t.character==='哥伦比娅'){const reaction=s.rx||c._metric?.partyReaction;x.mode=reaction==='lunarCrystallize'?'lunarCrystallize':reaction==='lunarBloom'?'lunarBloom':'lunarCharged';x.c6Reaction='all';}
       if(t.character==='奥黛塔'){x.mode=s.ss?'stellarSwirl':s.sc?'stellarConduct':'off';x.blessingFull=true;}
       if(t.character==='米提亚'){x.mode='steady';x.stacks=g.GV72.beacons(num(t.cons));}
@@ -52,7 +55,7 @@
     return c;
   }
   function inputs(t,c,base=[]){
-    const keys=new Set([...base,...(extraInputs[t.character]||[])]),s=scene(c||{}),cons=num(t.cons),normal=!s.star&&!s.moon,ele=s.element;
+    const keys=new Set([...base,...(extraInputs[t.character]||[])]),s=scene(c||{}),cons=num(t.cons),normal=!!c?._metric?.axis||!s.star&&!s.moon,ele=s.element;
     if(t.character==='奥黛塔')keys.delete('atk');
     if(t.character==='米提亚'&&!s.sc)keys.delete('mastery');
     if(t.character==='米提亚'&&c._metric&&!s.rx&&!s.indirect)keys.delete('mastery');
