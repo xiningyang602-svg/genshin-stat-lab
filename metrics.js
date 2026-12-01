@@ -221,6 +221,7 @@
   function configFor(config,metric){
     const m=typeof metric==='string'?definition(config,metric):metric;if(!m)throw Error('请选择当前角色有效的伤害指标。');
     const {entries,...metadata}=m,cfg=clone(config);cfg._metric=clone(m.axis?metadata:m);cfg.goal='rotation';cfg.rotation=clone(entries);cfg.conditions={...cfg.conditions};
+    if(m.axis)cfg._metric.axis.setup=g.GRotation.setup(cfg,m);
     if(m.axis?.needsHydro){cfg.conditions.moonCage=true;cfg.conditions.geoShredActive=true;}
     if(m.offField)cfg.conditions.onField=false;
     if(/激化/.test(m.title))cfg.conditions.quicken=true;

@@ -150,14 +150,17 @@
     if(!axes.length)return '';
     const A=window.GRotation,o=config.axisSettings||{};
     const axis=axes.find(m=>m.id===goal)||axes[0];
+    const layout=A.setup(config,axis);
     const plan=axes.map(m=>'<div><strong>'+esc(m.title.replace('一轮总伤 · ',''))+'</strong><span>'+esc(m.axis.sequence)+'</span></div>').join('');
     const has=id=>axes.some(m=>m.id===id);
     const mainField=(label,key,value,min,max)=>field(label,'axisSettings.'+key,'number',{value,min,max,step:1});
     let main='';
     if(config.character==='丝柯克'){
       if(has('axis-skirk-burst')||has('axis-skirk-hybrid'))main+=mainField('长E吸收裂隙','skirkOpeningRifts',o.skirkOpeningRifts??3,config.cons>=2?0:1,3);
-      if(has('axis-skirk-field')||has('axis-skirk-hybrid'))main+=mainField('站场吸收裂隙','skirkFieldRifts',o.skirkFieldRifts??3,1,3);
-      if(has('axis-skirk-hybrid'))main+=mainField('Q灭后普攻套数','skirkHybridChains',o.skirkHybridChains??3,1,3);
+      if(has('axis-skirk-field')||has('axis-skirk-hybrid')||has('axis-skirk-double'))main+=mainField('站场首次吸收裂隙','skirkFieldRifts',o.skirkFieldRifts??3,1,3);
+      if(has('axis-skirk-hybrid'))main+=mainField('Q灭后普攻套数','skirkHybridChains',o.skirkHybridChains??2,1,3)+field('首次长E提前（秒）','axisSettings.skirkHoldLead','number',{value:o.skirkHoldLead??8.2,min:6.7,max:15,step:.1});
+      if(has('axis-skirk-double'))main+=mainField('双丝头后续可吸裂隙','skirkRefillRifts',o.skirkRefillRifts??2,0,2);
+      if(has('axis-skirk-hybrid')||has('axis-skirk-field')||has('axis-skirk-double'))main+=field('普攻组间额外等待（秒）','axisSettings.skirkChainGap','number',{value:o.skirkChainGap??0,min:0,max:1,step:.05});
     }
     if(config.character==='桑多涅'){
       main+=mainField('第几次E后放Q','sandroneBurstAfter',o.sandroneBurstAfter??1,1,config.cons>=1?2:3);
@@ -166,12 +169,20 @@
     if(config.character==='兹白')main+=check('月笼共鸣及时刷新「太阴降」','axisSettings.zibaiMoonfallRefresh',o.zibaiMoonfallRefresh!==false);
     const support=(config.teammates||[]).map((t,i)=>{
       if(!t.character)return '';
-      const s=A.relativeTiming(config,axis,i),path='axisSettings.teammates.'+i+'.',key='axis-timing:'+tab+':'+i,resource=window.GTeam.resourceNames[t.character];
+      const s=A.relativeTiming(config,{...axis,axis:{...axis.axis,setup:layout}},i),path='axisSettings.teammates.'+i+'.',key='axis-timing:'+tab+':'+i,resource=window.GTeam.resourceNames[t.character];
       const time=(name,key,value)=>field(name,path+key,'number',{value,min:-30,max:30,step:.05});
       const duration=(name,key,value)=>field(name,path+key,'number',{value:value??'',min:0,max:60,step:.1,placeholder:'沿用当前状态'});
+      const opt=o.teammates?.[i]||{},scheduled=layout.support[i];
+      const shown=scheduled?.codes.map(code=>code==='H'?'长E':code==='N'?'A':code).join(' → ')||'';
       return `<details class="method-details axis-support" data-card-title="${esc(key)}"${openedCards.get(key)?' open':''}><summary>${esc(t.character)}</summary><div class="fields">
-        ${time('E效果起点（秒）','e',s.e)}${time('Q效果起点（秒）','q',s.q)}
+        ${field('辅助动作',path+'actions','text',{options:[['',shown?'自动 · '+shown:'自动'],['EQ','E → Q'],['QE','Q → E'],['E','只放 E'],['Q','只放 Q']],value:opt.actions??''})}
+        ${field('辅助出场顺序',path+'order','text',{numeric:true,options:[['','自动'],[1,'第 1 位'],[2,'第 2 位'],[3,'第 3 位']],value:opt.order??''})}
+        ${scheduled?.estimated?'<p class="help wide">部分动作使用估算时长。</p>':''}
+        ${['e','q'].map(code=>scheduled?.casts[code]?field(code.toUpperCase()+'动作耗时覆盖（秒）',path+code+'Action','number',{value:opt[code+'Action']??'',min:.1,max:8,step:.05,placeholder:'随动作帧数'}):'').join('')}
+        ${s.casts.e?time('E效果起点（秒）','e',Number(s.e.toFixed(3))):''}${s.casts.q?time('Q效果起点（秒）','q',Number(s.q.toFixed(3))):''}
+        ${t.character==='莫娜'&&s.casts.q?time('星异泡影破裂（秒）','omenPop',Number(s.omenPop.toFixed(3))):''}
         ${t.weapon?time('武器效果起点（秒）','weapon',s.weapon):''}${t.set&&t.set!=='none'?time('套装效果起点（秒）','set',s.set):''}
+        ${t.weapon==='讨龙英杰谭'&&s.recipient?'<p class="help wide">当前接棒给 '+esc(s.recipient)+'。</p>':''}
         ${t.character==='申鹤'?field('施放方式',path+'shenhe','text',{options:[['','随输出轴'],['tap','点按 · 5 次 / 10 秒'],['hold','长按 · 7 次 / 15 秒']],value:o.teammates?.[i]?.shenhe??''}):''}
         ${resource?field(t.character==='沃雅妮莎'?'主C可用领唱次数':resource[0],path+'charges','number',{min:0,max:60,step:1,placeholder:'按所选增益状态'}) : ''}
         ${duration('角色增益最长覆盖（秒）','other',s.other)}
@@ -181,7 +192,7 @@
         ${s.refreshable?time('套装最后刷新（秒）','setEnd',Number((s.set+s.setRefresh).toFixed(2))):''}</div></details>`;
     }).join('');
     return card('一轮输出轴与增益时间',`<div class="axis-plan">${plan}</div>${main?'<div class="fields axis-inputs">'+main+'</div>':''}
-      ${support?'<p class="help">0 秒为主C进场开打（丝柯克大招接站场以 Q 灭起手为 0 秒）。队友增益按有效时间和剩余次数结算，可展开调整。未设持续时间的效果沿用已选状态。</p>'+support:''}`,{detail:true,stateKey:'rotation-settings:'+tab});
+      ${support?'<p class="help">设置里的时间以主C开始主要输出为 0 秒。结果的动作表从全队第一个动作开始计时；清空增益起点可恢复自动排程。</p><div class="fields axis-inputs">'+field('每次切人耗时（秒）','axisSettings.swapDelay','number',{value:layout.swap,min:0,max:1.5,step:.05})+field('辅助动作额外等待（秒）','axisSettings.setupActionDelay','number',{value:layout.pad,min:0,max:2,step:.05})+'</div>'+support:''}`,{detail:true,stateKey:'rotation-settings:'+tab});
   }
   function metricSettingsCard(){
     const selected=tab==='weapons'?[activeMetric()].filter(Boolean):M.selected(config),first=activeMetric()||M.definitions(config)[0],preview=first?{...config,_metric:first}:config,s=M.settings(preview),v={...M.defaultStates(preview),...M.gearStates(preview,first||{}),...s.states};
@@ -404,19 +415,37 @@
       step.push(hit);
       groups.set(hit.axisStep,step);
     }
-    const end=result.details.at(-1).frame/60;
+    const origin=result.axis.setup?.origin??0;
+    const end=(result.details.at(-1).frame-origin)/60;
+    const timedWeapon=result.axis.timedWeapon;
     const key='axis-breakdown:'+tab+':'+weapon;
     const header='<thead><tr><th scope="col">招式</th><th scope="col">命中数</th><th scope="col">期望伤害</th><th scope="col">全暴击</th></tr></thead>';
     const rows=[...groups].map(([name,hits])=>`<tr><th scope="row">${esc(name)}</th><td class="num">${hits.length}</td><td class="num">${fmt(hits.reduce((n,h)=>n+h.total,0))}</td><td class="num">${fmt(hits.reduce((n,h)=>n+h.critical,0))}</td></tr>`).join('');
-    const time=hit=>fmt(hit.frame/60,2);
+    const time=frame=>fmt((frame-origin)/60,2);
+    const actionRows=[...(result.axis.setup?.plan||[]),...(result.axis.actions||[])].sort((a,b)=>a.at-b.at).map(action=>`<tr><td class="num">${time(action.at)}</td><td class="num">${time(action.end)}</td><th scope="row">${esc(action.name+' · '+action.label)}${action.estimated?'（估算）':''}</th><td class="num">${action.effect===undefined?'—':time(action.effect)}</td></tr>`).join('');
+    const trackedBuffs={
+      '班尼特Q':'班尼特增攻','莫娜星异':'莫娜星异','昔日宗室之仪':'宗室增攻',
+      '教官':'教官精通','悠古的磐岩':'磐岩增伤','烬城勇者绘卷':'勇者增伤','岩峰巡歌':'岩峰增伤'
+    };
     const byHit=result.details.map(hit=>{
-      const effects=hit.teamEffects.filter(e=>e.type==='flat'&&e.count>0).map(e=>e.owner+' ×'+fmt(e.count));
-      return `<tr><td class="num">${time(hit)}</td><th scope="row">${esc(hit.title)}</th><td class="num">${fmt(hit.critical)}</td><td>${esc(effects.join('、')||'—')}</td></tr>`;
+      const effects=new Set();
+      if(hit.calls.some(c=>c.rx==='melt'))effects.add('融化');
+      if(timedWeapon&&hit.params[timedWeapon.key])effects.add(timedWeapon.name);
+      for(const e of hit.teamEffects){
+        if(e.type==='flat'&&e.count>0)effects.add(e.owner+' ×'+fmt(e.count));
+        else if(e.status!=='applied'||!hit.calls.some(call=>window.GTeam.effectApplies(e,call)))continue;
+        else if(Object.hasOwn(trackedBuffs,e.source))effects.add(trackedBuffs[e.source]);
+        else if(e.source?.startsWith('讨龙英杰谭接棒'))effects.add('讨龙增攻');
+        else if(e.source?.startsWith('芙宁娜Q实际气氛'))effects.add('芙宁娜增伤');
+      }
+      return `<tr><td class="num">${time(hit.frame)}</td><th scope="row">${esc(hit.title)}</th><td class="num">${fmt(hit.critical)}</td><td>${esc([...effects].join('、')||'—')}</td></tr>`;
     }).join('');
-    return `<div class="axis-result"><p class="axis-result-sequence">${esc(result.axis.sequence)}</p><p class="help">${result.details.length} 段命中 · ${fmt(end,2)} 秒至最后命中，只计主C对单个敌人的自身伤害。</p><p class="help">${esc(result.axis.note)}</p>
+    const weaponInfo=timedWeapon?`<p class="help">${esc(timedWeapon.name)}覆盖 ${result.details.filter(hit=>hit.params[timedWeapon.key]).length}/${result.details.length} 段</p>`:'';
+    return `<div class="axis-result"><p class="axis-result-sequence">${esc(result.axis.sequence)}</p><p class="help">${result.details.length} 段命中 · 从队伍起手到最后命中 ${fmt(end,2)} 秒。只计主C对单个敌人的自身伤害。</p><p class="help">${esc(result.axis.note)}</p>${weaponInfo}
       <details class="method-details" data-card-title="${esc(key)}"${openedCards.get(key)?' open':''}><summary>查看分段伤害</summary>
       <div class="table-wrap"><table class="data-table axis-table">${header}<tbody>${rows}</tbody></table></div>
-      <details class="method-details"><summary>逐次命中与限次增益</summary><div class="table-wrap"><table class="data-table axis-table"><thead><tr><th scope="col">时间（秒）</th><th scope="col">命中</th><th scope="col">暴击伤害</th><th scope="col">限次来源</th></tr></thead><tbody>${byHit}</tbody></table></div></details></details></div>`;
+      ${actionRows?`<details class="method-details"><summary>队伍动作时间表</summary><div class="table-wrap"><table class="data-table axis-table"><thead><tr><th scope="col">开始（秒）</th><th scope="col">结束（秒）</th><th scope="col">动作</th><th scope="col">效果生效（秒）</th></tr></thead><tbody>${actionRows}</tbody></table></div></details>`:''}
+      <details class="method-details"><summary>逐次命中与增益</summary><div class="table-wrap"><table class="data-table axis-table"><thead><tr><th scope="col">时间（秒）</th><th scope="col">命中</th><th scope="col">暴击伤害</th><th scope="col">反应与主要增益</th></tr></thead><tbody>${byHit}</tbody></table></div></details></details></div>`;
   }
   function allocationCard(result) {
     const entries=Object.entries(result.allocation).sort((a,b)=>b[1]-a[1]);

@@ -238,7 +238,11 @@
       // Shared weapon effects only. The supplied support panel already includes the wielder's own effects.
       if(weaponActive&&(!config._supportPanelPass||name!==primary.key||!['苍古自由之誓','终末嗟叹之诗','松籁响起之时'].includes(w.name))) {
         const A=i=>affix(w,i,errors),weapon=w.name;
-        if(weapon==='讨龙英杰谭'&&(config._supportPanelPass||config.supportPanelMode==='base'?(t.buffTarget||config.character)===recipient.key:onField))once('ttds','atkPct',A(0),weapon+'接棒给'+(t.buffTarget||'主C'));
+        if(weapon==='讨龙英杰谭'){
+          const slot=config.teammates.findIndex(member=>member.character===name);
+          const target=config._metric?.axis&&slot>=0?global.GRotation.relativeTiming(config,config._metric,slot).recipient:t.buffTarget||config.character;
+          if((config._metric?.axis||config._supportPanelPass||config.supportPanelMode==='base'?target===recipient.key:onField))once('ttds','atkPct',A(0),weapon+'接棒给'+(target||'主C'));
+        }
         if(weapon==='苍古自由之誓'){once('millennial-atk','atkPct',A(2),weapon);for(const k of ['aDmg','a2Dmg','a3Dmg'])once('millennial-'+k,k,A(1),weapon);}
         if(weapon==='终末嗟叹之诗'){once('millennial-atk','atkPct',A(2),weapon);once('millennial-em','mastery',A(1),weapon);}
         if(weapon==='松籁响起之时')once('millennial-atk','atkPct',A(2),weapon);
@@ -429,6 +433,6 @@
     if(m&&names[m[1]])return names[m[1]]+({Base:'基础提升',Elevated:'擢升',Cpct:'暴击率',Cdmg:'暴击伤害',Dmg:'伤害加成'})[m[2]];
     return ({stellarConduct:'星超导增伤',stellarSwirl:'星扩散增伤',stellarVortex:'星辉冰旋增伤',lunarCharged:'月感电增伤',lunarBloom:'月绽放增伤',lunarCrystallize:'月结晶增伤',vaporize:'蒸发反应加成',melt:'融化反应加成',bloom:'绽放增伤',hyperBloom:'超绽放增伤',burgeon:'烈绽放增伤',burning:'燃烧增伤',aggravate:'超激化加成',spread:'蔓激化加成',swirl:'扩散增伤',swirlCryo:'冰扩散增伤',superConduct:'超导增伤',electroCharged:'感电增伤'})[key]||key;
   }
-  global.GTeam={MOON,HEX,NIGHTS,moonCandidates,moonStat,moonValue,supported,partialCoverage,supportDescription,rawSupportInputs,supportInputs,convertedInputs,resourceNames,stackNames,resolve,hasFlatBuffs,audit,report,effectLabel,talentInfo:P.talentInfo};
+  global.GTeam={MOON,HEX,NIGHTS,moonCandidates,moonStat,moonValue,supported,partialCoverage,supportDescription,rawSupportInputs,supportInputs,convertedInputs,resourceNames,stackNames,resolve,hasFlatBuffs,audit,report,effectApplies,effectLabel,talentInfo:P.talentInfo};
   if(typeof module!=='undefined')module.exports=global.GTeam;
 })(typeof globalThis!=='undefined'?globalThis:this);

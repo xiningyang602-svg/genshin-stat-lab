@@ -157,6 +157,10 @@
       if(w.name==='山王长牙')b.data={eDmg:({params})=>step(10)[refine]*params.mountainStacks,qDmg:({params})=>step(10)[refine]*params.mountainStacks};
       if(w.name==='溢彩心念'&&!b.isStatic)b.data={a3Cdmg:({params})=>(params.vividPlungeActive?step(28)[refine]:0)+(params.vividSkillBurstActive?step(40)[refine]:0)};
       if(w.name==='苍耀')b.data={atkPct:({params})=>params.azureSkillActive?step(24)[refine]*(params.energyZero?2:1):0,cdmg:({params})=>params.azureSkillActive&&params.energyZero?step(40)[refine]:0};
+      if(w.name==='焚曜千阳'){
+        const check=b.check;
+        b.check=ds=>ds.params.mavuikaTimedWeaponActive!==false&&(!check||check(ds));
+      }
       if(w.name==='雾切之回光'&&!b.isStatic){b.data={};b.data.dmg=({params})=>[0,step(8)[refine],step(16)[refine],step(28)[refine]][params.mistsplitterStacks];}
       if(w.name==='赤沙之杖')b.data={atkBorrowed:({attr,calc,params})=>(step(52)[refine]+step(28)[refine]*params.scarletStacks)*calc(attr.mastery)/100};
       if(w.name==='流浪乐章')b.data={atkPct:({params})=>params.widsithMode==='atk'?step(60)[refine]:0,allElementDmg:({params})=>params.widsithMode==='dmg'?step(48)[refine]:0,mastery:({params})=>params.widsithMode==='em'?step(240)[refine]:0};
@@ -293,9 +297,9 @@
       if(key==='玛薇卡'){
         if(title.includes('玛薇卡元素爆发')){b.check=({params})=>params.mavuikaSunfell||params.mavuikaBurstActive&&params.Flamestrider;b.data=Object.fromEntries(['q','a','a2'].map((s,i)=>[s+'Plus',({talent,attr,calc,params})=>(s==='q'||params.mavuikaBurstActive?params.mavuikaFightingSpirit:0)*talent.q[['坠日斩伤害提升','驰轮车普通攻击伤害提升','驰轮车重击伤害提升'][i]]*calc(attr.atk)/100]));}
         if(title.includes('夜魂迸发'))b.check=({params})=>params.mavuikaNightsoulBurstActive===true;
-        if(title.includes('拥有满层战意'))b.data.dmg=({params,cons})=>params.mavuikaSunfell?params.mavuikaFightingSpirit*.2:params.mavuikaBurstActive?(cons>=4?params.mavuikaFightingSpirit*.2:params.mavuikaQBuffDmg):0;
+        if(title.includes('拥有满层战意'))b.data.dmg=({params,cons})=>params.mavuikaSunfell?params.mavuikaFightingSpirit*.2:(params.mavuikaAfterSunfell??params.mavuikaBurstActive)?(cons>=4?params.mavuikaFightingSpirit*.2:params.mavuikaQBuffDmg):0;
         if(title.includes('玛薇卡1命'))b.check=({params})=>params.mavuikaC1Active===true;
-        if(title.includes('玛薇卡4命'))b.check=({params})=>params.mavuikaSunfell||params.mavuikaBurstActive===true;
+        if(title.includes('玛薇卡4命'))b.check=({params})=>params.mavuikaSunfell||(params.mavuikaAfterSunfell??params.mavuikaBurstActive)===true;
       }
       if(key==='菲谢尔'&&i===0)b.cons=2;
       if(key==='菲谢尔'&&i===1)b.cons=4;
@@ -468,6 +472,11 @@
     if(!plan.length)throw new Error('输出循环中至少需要一个技能。');
     const axis=config._metric?.axis,phaseCache=new Map();
     if(axis?.needsHydro&&scope==='team'&&!config.conditions?.hydroMembers)throw new Error('这条兹白输出轴需要队友持续挂水才能打出完整飞踏次数。');
+    if(axis?.requiresCitlali&&scope==='team'){
+      const slot=config.teammates.findIndex(t=>t.character==='茜特菈莉');
+      const actions=axis.setup?.support[slot]?.codes;
+      if(!actions||actions.join('')!=='EQ')throw new Error('七融样例需茜特菈莉先 E 再 Q。请核对队友与动作，或选择双玛头直伤。');
+    }
     const axisPhase=axis&&scope==='team'?global.GRotation.timing(config,config._metric):null;
     const rows=plan.map(item=>{
       const phase=item.teamStateEnabled===false?null:item.teamState;
@@ -605,7 +614,9 @@
       if(total<=0)throw new Error('当前命座或条件下，该输出循环没有可计算的伤害。');
       if(!trace)return total;
       const reference=outOfCombatPanel(config,rolls,panel,mains);
-      return {total,critical,details,buffs:[...activeBuffs],panel:panelValues(lastAttr),referenceCrit:{cpct:reference.cpct,cdmg:reference.cdmg},scope,...(axis?{axis}:{})};
+      const timedKey=w.name==='苍耀'&&c.key==='丝柯克'?'azureSkillActive':w.name==='焚曜千阳'&&c.key==='玛薇卡'?'mavuikaTimedWeaponActive':null;
+      const showWeapon=timedKey&&!config.disabledBuffs?.includes('weapon:0');
+      return {total,critical,details,buffs:[...activeBuffs],panel:panelValues(lastAttr),referenceCrit:{cpct:reference.cpct,cdmg:reference.cdmg},scope,...(axis?{axis:{...axis,...(showWeapon?{timedWeapon:{name:w.name,key:timedKey}}:{})}}:{})};
     }
     return {evaluate,character:c,weapon:w,mains,scope,config,disabled};
   }
