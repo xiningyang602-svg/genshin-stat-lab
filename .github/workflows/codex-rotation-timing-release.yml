@@ -1,0 +1,28 @@
+name: Verify Teyvat carry rotation metrics release
+on:
+  push:
+    branches: [codex-rotation-timing-stage-20261201]
+    paths: ['.codex-release-rotation-timing/**', '.github/workflows/codex-rotation-timing-release.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify and build clean release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=26c691e9d3ba2c4c1cb2080c276e998f43b18bcf
+          git merge-base --is-ancestor "$base" HEAD
+          python .codex-release-rotation-timing/rebuild.py
+          git rm --cached -r -- .codex-release-rotation-timing .github/workflows/codex-rotation-timing-release.yml
+          git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$base" -m 'Schedule team actions and add combat rotations')
+          git push origin "$commit:refs/heads/codex-rotation-timing-20261201"
+          printf 'Verified release commit: %s\n' "$commit"
