@@ -28,11 +28,11 @@
     return metric.axis.normals?'hold':'tap';
   }
 
-  function actionsFor(config,metric,i){
+  function actionsFor(config,metric,i,burstAllowed=true){
     const t=config.teammates[i],o=config.axisSettings?.teammates?.[i]||{},name=t.character;
     const defaults={'申鹤':'QE','沃雅妮莎':'E','希诺宁':'E','班尼特':'EQ','莉奈娅':'E','钟离':'E'};
     const input=['E','Q','EQ','QE'].includes(o.actions)?o.actions:config.supportMode==='manual'?'EQ':defaults[name]||'EQ';
-    return [...input].filter(k=>config.supportMode!=='manual'||(k==='E'?t.castE:t.castQ)).flatMap(k=>{
+    return [...(burstAllowed?input:'E')].filter(k=>config.supportMode!=='manual'||(k==='E'?t.castE:t.castQ)).flatMap(k=>{
       if(k!=='E')return k;
       if(name==='申鹤'&&shenheMode(config,metric,i)==='hold'||name==='钟离')return 'H';
       return name==='希诺宁'?['E','N','N']:'E';
@@ -43,9 +43,13 @@
     const o=config.axisSettings||{},members=config.teammates||[],carry=config.character;
     const swap=frames(number(o.swapDelay,.20,0,1.5));
     const pad=frames(number(o.setupActionDelay,.08,0,2));
+    const furinaSlot=members.findIndex(t=>t?.character==='芙宁娜');
+    const furinaBurst=furinaSlot>=0&&actionsFor(config,metric,furinaSlot).includes('Q');
+    const escoffier=members.find(t=>t?.character==='爱可菲');
+    const escoffierBurstAllowed=furinaSlot>=0?furinaBurst:escoffier?.weapon==='香韵奏者'||escoffier?.set==='昔日宗室之仪';
     const slots=members.flatMap((t,i)=>{
       if(!t?.character)return [];
-      const codes=actionsFor(config,metric,i);
+      const codes=actionsFor(config,metric,i,t.character!=='爱可菲'||escoffierBurstAllowed);
       return codes.length||t.weapon==='讨龙英杰谭'&&t.weaponActive?[{t,i,codes}]:[];
     });
     const chosenOrder=slots.some(({i})=>o.teammates?.[i]?.order>0);
@@ -57,8 +61,14 @@
       return 10+i;
     };
     slots.sort((a,b)=>chosenOrder?number(o.teammates?.[a.i]?.order,a.i+1,1,3)-number(o.teammates?.[b.i]?.order,b.i+1,1,3):defaultOrder(a)-defaultOrder(b));
+    const escoffierAt=slots.findIndex(({t,codes})=>t.character==='爱可菲'&&codes.includes('Q'));
+    const furinaAt=slots.findIndex(({i})=>i===furinaSlot);
+    if(escoffierAt>=0&&furinaAt>escoffierAt){
+      const [furina]=slots.splice(furinaAt,1);
+      slots.splice(escoffierAt,0,furina);
+    }
     const plan=[],support={},now={name:carry,at:0};
-    const switchIn=(to)=>{if(!swap)return;plan.push({name:to.name,label:'切入',at:to.at-swap,end:to.at,kind:'swap'});};
+    const switchIn=to=>plan.push({name:to.name,label:'切入',at:to.at-swap,end:to.at,kind:'swap'});
     const carryPrep=metric.axis.preparation;
     const addCarryPrep=()=>{
       switchIn(now);
@@ -102,7 +112,7 @@
     const opening=metric.entries?.find(row=>row.axisFrame>=0);
     for(const data of Object.values(support))if(data.casts.q)data.firstCarryHit=opening?.axisFrame;
     plan.sort((a,b)=>a.at-b.at);
-    return {plan,support,swap:swap/60,pad:pad/60,origin:Math.min(0,...plan.map(a=>a.at)),estimated:Object.values(support).some(x=>x.estimated)};
+    return {plan,support,initial:now.name,escoffierBurstAllowed,swap:swap/60,pad:pad/60,origin:Math.min(0,...plan.map(a=>a.at)),estimated:Object.values(support).some(x=>x.estimated)};
   }
 
   g.GRotationSetup={setup,shenheMode};

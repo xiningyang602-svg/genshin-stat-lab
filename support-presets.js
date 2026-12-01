@@ -16,6 +16,13 @@
     return {active,conversion,eligible:!!eligible,mode,reason};
   }
   function preset(c){
+    const setup=c._metric?.axis?.setup;
+    if(setup&&c._scope!=='solo')for(const [i,t] of (c.teammates||[]).entries()){
+      if(!t?.character)continue;
+      const casts=setup.support[i]?.casts;
+      t.castE=!!casts?.e;
+      t.castQ=!!casts?.q;
+    }
     if(c.supportMode!=='full'||c._scope==='solo'||!(c.teammates||[]).some(t=>t.character))return c;
     const T=g.GTeam,people=[c.character,...(c.teammates||[]).map(t=>t.character)].map(E.character).filter(Boolean),elements=new Set(people.map(x=>x.element)),cond=c.conditions||(c.conditions={});
     if(!c._metric?.reaction&&cond.stellarField===undefined&&elements.has('cryo')&&people.some(x=>x.key==='米提亚')){cond.stellarField=true;cond.stellarHits=num(c.metricSettings?.stellarHits,10);}
@@ -34,9 +41,7 @@
     if(people.filter(p=>T?.MOON.includes(p.key)).length>=2)cond.lastNonMoonCaster??='auto';
     c.teammates=(c.teammates||[]).map((t,i)=>{
       if(!t.character)return t;
-      const x={...t,panel:{...t.panel},premod:{...t.premod},castE:true,castQ:true,characterActive:true,weaponActive:true,setActive:true,uptime:100,homework:T?.HEX.includes(t.character)||false,weaponStacks:3,scrollBaseExpired:false,scrollNightsoulActive:T?.NIGHTS.includes(t.character)||false,silverActive:true,transientWisdomActive:true,silverPlungeActive:true};
-      const scheduled=c._metric?.axis?.setup?.support[i];
-      if(scheduled){x.castE=!!scheduled.casts.e;x.castQ=!!scheduled.casts.q;}
+      const x={...t,panel:{...t.panel},premod:{...t.premod},castE:!setup||t.castE,castQ:!setup||t.castQ,characterActive:true,weaponActive:true,setActive:true,uptime:100,homework:T?.HEX.includes(t.character)||false,weaponStacks:3,scrollBaseExpired:false,scrollNightsoulActive:T?.NIGHTS.includes(t.character)||false,silverActive:true,transientWisdomActive:true,silverPlungeActive:true};
       const caps={芙宁娜:num(t.cons)>=1?400:300,伊安珊:54,茜特菈莉:40,奥黛塔:num(t.cons)>=1?6:4,夜兰:14,夏沃蕾:3,艾尔海森:3,菈乌玛:18,云堇:30,沃雅妮莎:cond.onField?25:10};
       if(Object.hasOwn(caps,t.character))x.stacks=caps[t.character];
       if(T?.resourceNames[t.character])x.resources=t.character==='申鹤'?(/普攻|普通攻击|重击|下落|N1/.test(s.title)?7:5):T.resourceNames[t.character][1];

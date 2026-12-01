@@ -74,7 +74,7 @@
     const config=P.preset(clone(input)),primary=E.character(config.character),recipient=E.character(config._statRecipient)||primary,team={},notes=[],errors=[],flat=[],dynamic=[],projections=[],group=new Map(),effects=[],snapshots=[],reactionBonuses=[];
     let owner='共鸣与队伍',category='队伍',sequence=0;const identities=new Map();
     const disabled=new Set(config.disabledTeamEffects||[]);
-    const record=(key,value,source,more={})=>{source=source||category+'共享效果';const identity=owner+':'+category+':'+source+':'+key,n=identities.get(identity)||0;identities.set(identity,n+1);const e={id:identity+':'+n,legacyId:owner+':'+category+':'+sequence++,owner,category,key,value,source,status:'applied',...more};if(disabled.has(e.id)||!config._supportPanelPass&&disabled.has(e.legacyId))e.status='disabled';if(config._supportPanelPass&&!global.GSupportPanels.recipientAllows(e,recipient.key,config))e.status='inapplicable';if(e.status==='applied'&&config._axisPhase&&!global.GRotation.effectActive(config._axisPhase,e))e.status='expired';effects.push(e);return e;};
+    const record=(key,value,source,more={})=>{source=source||category+'共享效果';const identity=owner+':'+category+':'+source+':'+key,n=identities.get(identity)||0;identities.set(identity,n+1);const e={id:identity+':'+n,legacyId:owner+':'+category+':'+sequence++,owner,category,key,value,source,status:'applied',...more};if(disabled.has(e.id)||!config._supportPanelPass&&disabled.has(e.legacyId))e.status='disabled';if(config._supportPanelPass&&!global.GSupportPanels.recipientAllows(e,recipient.key,config))e.status='inapplicable';if(e.status==='applied'&&config._axisPhase&&!global.GRotation.effectActive(config._axisPhase,e,recipient.key))e.status='expired';effects.push(e);return e;};
     const apply=(key,value,source)=>{if(Number.isFinite(value)&&value){team[key]=(team[key]||0)+value;if(source)notes.push(source+'：'+(E.LABELS[key]||key)+' '+Number(value.toFixed(3)));}};
     const manualTeam=input._teamResolved?input.manualTeam||{}:input.team||{};
     const members=[{c:primary,t:config._supportPanelPass?global.GSupportPanels.primarySource(config):{character:primary.key,homework:!!config.conditions?.homework}}];
@@ -271,7 +271,10 @@
         if(['原木刀','森林王器'].includes(weapon)&&leafReaction)once('forest-leaf','mastery',A(0),weapon+'种识之叶已由主C拾取');
         if(weapon==='贯月矢'&&leafReaction)once('moonpiercer-leaf','atkPct',A(0),weapon+'苏生之叶已由主C拾取');
         const canHeal=['瑶瑶','米卡','夏沃蕾','伊安珊'].includes(name)||name==='阿罗夏'&&cons>=4||name==='钟离'&&cons>=6;
-        if(weapon==='香韵奏者'&&canHeal&&primary.key!=='阿蕾奇诺'&&onField)once('symphonist','atkPct',A(2),weapon+'持有者已治疗主C');
+        if(weapon==='香韵奏者'&&recipient.key!=='阿蕾奇诺'){
+          if(name==='爱可菲'&&castQ)once('symphonist','atkPct',A(2),weapon+' · 甘美回奏');
+          else if(canHeal&&primary.key!=='阿蕾奇诺'&&onField)once('symphonist','atkPct',A(2),weapon+'持有者已治疗主C');
+        }
       }
       category='圣遗物';
       if(setActive&&(!config._supportPanelPass||name!==primary.key)) {

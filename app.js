@@ -174,8 +174,11 @@
       const duration=(name,key,value)=>field(name,path+key,'number',{value:value??'',min:0,max:60,step:.1,placeholder:'沿用当前状态'});
       const opt=o.teammates?.[i]||{},scheduled=layout.support[i];
       const shown=scheduled?.codes.map(code=>code==='H'?'长E':code==='N'?'A':code).join(' → ')||'';
+      const eOnly=t.character==='爱可菲'&&!layout.escoffierBurstAllowed;
+      const actions=[['',shown?'自动 · '+shown:'自动'],['E','只放 E']];
+      if(!eOnly)actions.push(['EQ','E → Q'],['QE','Q → E'],['Q','只放 Q']);
       return `<details class="method-details axis-support" data-card-title="${esc(key)}"${openedCards.get(key)?' open':''}><summary>${esc(t.character)}</summary><div class="fields">
-        ${field('辅助动作',path+'actions','text',{options:[['',shown?'自动 · '+shown:'自动'],['EQ','E → Q'],['QE','Q → E'],['E','只放 E'],['Q','只放 Q']],value:opt.actions??''})}
+        ${field('辅助动作',path+'actions','text',{options:actions,value:eOnly&&opt.actions!=='E'?'':opt.actions??''})}
         ${field('辅助出场顺序',path+'order','text',{numeric:true,options:[['','自动'],[1,'第 1 位'],[2,'第 2 位'],[3,'第 3 位']],value:opt.order??''})}
         ${scheduled?.estimated?'<p class="help wide">部分动作使用估算时长。</p>':''}
         ${['e','q'].map(code=>scheduled?.casts[code]?field(code.toUpperCase()+'动作耗时覆盖（秒）',path+code+'Action','number',{value:opt[code+'Action']??'',min:.1,max:8,step:.05,placeholder:'随动作帧数'}):'').join('')}
@@ -576,7 +579,14 @@
     const v=r?.base||r,a=window.GTeam.report(v?.teamAudit);if(!v?.teamAudit)return '';
     const records=a.records||[],people=new Map((a.snapshots||[]).map(t=>[t.owner,t]));for(const e of records)if(!people.has(e.owner))people.set(e.owner,null);
     const unit=k=>k.startsWith('talent')?'级':['mastery','masteryBorrowed','atkPlus','atkBorrowed','hpPlus','defPlus','flat'].includes(k)?'':'%';
-    const table=(items,other=false)=>'<div class="table-wrap"><table class="data-table support-effects"><thead><tr><th>来源</th><th>'+(other?'受限或未采用的增益':'本次采用的增益')+'</th><th>适用分项 / 次数</th></tr></thead><tbody>'+items.map(e=>'<tr><td>'+esc(e.category)+'<br>'+esc(e.source)+'</td><td>'+esc(window.GTeam.effectLabel(e.key))+' <strong class="num">'+(e.value>=0?'+':'')+Number(e.value).toLocaleString('zh-CN',{maximumFractionDigits:4})+unit(e.key)+'</strong></td><td>'+(e.displayStatus==='used'?e.usedTargets:e.targets).map(esc).join('、')+(e.count?'<br>实际 '+fmt(e.count,2)+' 次'+(Number.isFinite(e.quota)?' / '+fmt(e.quota,2)+' 次可用':''):'')+(e.reason?'<br><span class="help">'+esc(e.reason)+'</span>':'')+'</td></tr>').join('')+'</tbody></table></div>';
+    const segments=v.axis?(a.targets?.length||0):0;
+    const coverage=e=>{
+      const targets=e.displayStatus==='used'?e.usedTargets:e.targets;
+      const times=e.count?'实际 '+fmt(e.count,2)+' 次'+(Number.isFinite(e.quota)?' / '+fmt(e.quota,2)+' 次可用':''):'';
+      const affected=segments?(times||!targets.length?'':targets.length===segments?'整轮':'覆盖 '+targets.length+' / '+segments+' 段'):targets.map(esc).join('、');
+      return [affected,times,e.reason?'<span class="help">'+esc(e.reason)+'</span>':''].filter(Boolean).join('<br>');
+    };
+    const table=(items,other=false)=>'<div class="table-wrap"><table class="data-table support-effects'+(segments?' rotation-support-effects':'')+'"><thead><tr><th>来源</th><th>'+(other?'受限或未采用的增益':'本次采用的增益')+'</th><th>'+(segments?'覆盖 / 次数':'适用分项 / 次数')+'</th></tr></thead><tbody>'+items.map(e=>'<tr><td>'+esc(e.category)+'<br>'+esc(e.source)+'</td><td>'+esc(window.GTeam.effectLabel(e.key))+' <strong class="num">'+(e.value>=0?'+':'')+Number(e.value).toLocaleString('zh-CN',{maximumFractionDigits:4})+unit(e.key)+'</strong></td><td>'+coverage(e)+'</td></tr>').join('')+'</tbody></table></div>';
     const body=[...people].map(([name,t])=>{const rows=records.filter(e=>e.owner===name),used=rows.filter(e=>e.displayStatus==='used'),other=rows.filter(e=>e.displayStatus==='other');return '<section class="support-report"><h4>'+esc(name)+'</h4>'+(t?'<p class="help">'+t.cons+'命 · '+esc(t.weapon)+' 精'+t.refine+' · '+(name==='瓦列里'?'A'+t.talents.a+' / ':'')+'E'+t.talents.e+' / Q'+t.talents.q+' · '+esc(t.set==='none'?'未选套装':t.set)+'</p><div class="stat-pills">'+Object.entries(t.inputs||{}).filter(([,n])=>n!==undefined&&n!=='').map(([k,n])=>'<span class="stat-pill">'+esc(({atk:'攻击',hp:'生命',def:'防御',mastery:'精通',cpct:'暴率',recharge:'充能'})[k]||k)+' '+fmt(n,2)+(['cpct','recharge'].includes(k)?'%':'')+'</span>').join('')+'</div>'+supportPanelReport(t):'')+(used.length?table(used):'<p class="help">此来源没有直接用于本指标的额外伤害增益。对其他辅助的属性影响，可在相应辅助的属性明细中查看。</p>')+(other.length?'<details class="method-details"><summary>本指标的覆盖与限制说明 · '+other.length+'项</summary>'+table(other,true)+'</details>':'')+'</section>';}).join('');
     const geoNote=(v.teamAudit.records||[]).some(e=>/双岩共鸣/.test(e.source||''))&&(v.teamAudit.targets||[]).some(t=>(t.calls||[]).some(c=>c.rx==='lunarCrystallize'))?'<p class="help">双岩的15%普通伤害加成不作用于月结晶伤害；20%岩减抗仍按触发状态计入，下方只列本指标实际采用项。</p>':'';
     return card('本次组队计算 · 实际增益清单',prefix+geoNote+body,{detail:true,stateKey});

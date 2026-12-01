@@ -35,6 +35,9 @@ select optgroup {font-weight:700;}
 /* Readable form labels and explanatory text, while preserving the responsive grids. */
 .field label{color:var(--label);overflow-wrap:anywhere}.field input,.field select,.field textarea{min-height:40px}.help,.panel-intro,.crit-note{color:var(--muted)}.card-head{flex-wrap:wrap}.card-head h3{min-width:0}.section-tag{font-size:10px}
 .axis-plan{display:grid;gap:9px;margin-bottom:12px}
+.rotation-support-effects{table-layout:fixed}
+.rotation-support-effects th:first-child{width:31%}
+.rotation-support-effects th:nth-child(2){width:34%}
 .axis-plan>div{display:grid;gap:3px;padding:9px 12px;background:var(--wash);border:1px solid var(--line);border-radius:8px}
 .axis-plan span{color:var(--label);font-size:.92em}
 .axis-inputs{margin-bottom:12px}

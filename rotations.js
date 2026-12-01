@@ -331,6 +331,8 @@
   const weaponDurations={'讨龙英杰谭':10,'苍古自由之誓':12,'终末嗟叹之诗':12,'松籁响起之时':12,
     '圣显之钥':20,'岩峰巡歌':15,'白辰之环':6,'狼的末路':12,'原木刀':12,'森林王器':12,'贯月矢':12,'漩流颂歌':10,'霜结的誓金枝':6};
   const persistentSkill={'爱可菲':20,'芙宁娜':30,'奥黛塔':20,'钟离':20,'哥伦比娅':20};
+  // gcsim measures the first party heal five frames after Q's damage.
+  const escoffierHeal={initialDelay:5,firstTick:60,interval:58.5,ticks:9,extraTicks:6,weaponDuration:3};
   const refreshSets=['千岩牢固','深林的记忆','烬城勇者绘卷','纺月的夜歌','穹境示现之夜','炉火融炼之心'];
   const characterDurations={
     '班尼特':{q:12},'芙宁娜':{q:18},'莫娜':{q:5},'枫原万叶':{skill:8,q:8},'砂糖':{skill:8},'九条裟罗':{skill:6},
@@ -348,7 +350,8 @@
     const casts=d?.casts||{};
     const e=relative(o.e,at(casts.e?.effect)??first),q=relative(o.q,at(casts.q?.effect)??first),switchAt=at(d?.transferAt)??0;
     const contact=t.character==='希诺宁'?at(d?.sample)??e:e;
-    const weapon=relative(o.weapon,t.weapon==='讨龙英杰谭'?switchAt:t.weapon==='岩峰巡歌'?contact:Math.max(e,q));
+    const healingWeapon=t.character==='爱可菲'&&t.weapon==='香韵奏者';
+    const weapon=relative(o.weapon,t.weapon==='讨龙英杰谭'?switchAt:t.weapon==='岩峰巡歌'?contact:healingWeapon?q+escoffierHeal.initialDelay/60:Math.max(e,q));
     const set=relative(o.set,t.set==='昔日宗室之仪'?(at(casts.q?.at)??q):t.set==='千岩牢固'||t.set==='深林的记忆'||t.set==='烬城勇者绘卷'||t.set==='教官'?e:Math.max(e,q));
     const shenhe=g.GRotationSetup.shenheMode(config,metric,i);
     const duration=(key,fallback)=>clamp(o[key],0,60,fallback);
@@ -360,11 +363,14 @@
     const manualWeapon=o.weapon!==''&&o.weapon!=null;
     const omenPop=relative(o.omenPop,o.q!==''&&o.q!=null?q:Math.min(q+8,Math.max(q,at(d?.firstCarryHit)??q)));
     return {e,q,weapon,set,switchAt,shenhe,setRefresh,refreshable,weaponRefresh,contact,casts,duration,omenPop,
-      recipient:manualWeapon?t.buffTarget||config.character:d?.recipient,other:duration('other',null),weaponDuration:duration('weaponDuration',weaponDurations[t.weapon]),setDuration:duration('setDuration',setDurations[t.set])};
+      recipient:manualWeapon?t.buffTarget||config.character:d?.recipient,other:duration('other',null),
+      weaponDuration:duration('weaponDuration',healingWeapon?escoffierHeal.weaponDuration:weaponDurations[t.weapon]),setDuration:duration('setDuration',setDurations[t.set])};
   }
 
   function timing(config,metric){
-    const windows=[],owners={},casts={};
+    const windows=[],owners={},casts={},heals={};
+    const setup=metric.axis.setup||g.GRotationSetup.setup(config,metric);
+    const switches=setup.plan.filter(action=>action.kind==='swap');
     (config.teammates||[]).forEach((t,i)=>{
       if(!t.character)return;
       const ts=relativeTiming(config,metric,i),name=t.character,cons=Number(t.cons)||0;
@@ -387,22 +393,48 @@
         add('heal',ts.e+1.5,lastHorn+3.5);
         add('voice',ts.e+3,lastHorn+2);
       }
-      if(name==='爱可菲'&&t.castE!==false)add('shred',ts.e,12,persistentSkill[name]);
-      else if(definitions.shred)add('shred',name==='申鹤'?ts.q:last,definitions.shred);
       add('e',name==='希诺宁'?ts.contact:ts.e,definitions.e);
       add('q',ts.q,definitions.q,name==='莫娜'?Math.max(0,ts.omenPop-ts.q):0);
-      add('skill',t.castE===false?ts.q:t.castQ===false?ts.e:last,definitions.skill);
+      if(name==='爱可菲'){
+        if(ts.casts.e){
+          add('shred',ts.e,definitions.shred,persistentSkill[name]);
+          add('skill',ts.casts.e.at/60,definitions.skill);
+        }
+        if(ts.casts.q){
+          add('shredQ',ts.q,definitions.shred);
+          add('skillQ',ts.casts.q.at/60,definitions.skill);
+        }
+      }else{
+        if(definitions.shred)add('shred',name==='申鹤'?ts.q:last,definitions.shred);
+        add('skill',t.castE===false?ts.q:t.castQ===false?ts.e:last,definitions.skill);
+      }
       add('flat',['申鹤','沃雅妮莎','莉奈娅','茜特菈莉','希诺宁'].includes(name)?ts.e:ts.q,definitions.flat??definitions.e);
       add('hua',ts.switchAt,definitions.hua);
       add('other',first,ts.other);
       add('weapon',ts.weapon,ts.weaponDuration,ts.weaponRefresh);
+      if(name==='爱可菲'&&t.weapon==='香韵奏者'&&ts.casts.q){
+        const {firstTick,interval,ticks,extraTicks}=escoffierHeal;
+        const duration=sec(ts.weaponDuration),count=ticks+(cons>=4?extraTicks:0);
+        for(let n=0;n<count;n++){
+          const frame=sec(ts.weapon)+firstTick+Math.ceil(n*interval);
+          const active=switches.findLast(action=>action.end<=frame)?.name??setup.initial;
+          for(const recipient of new Set([name,active])){
+            if(!recipient)continue;
+            const ranges=heals[recipient]??=[];
+            const previous=ranges.at(-1);
+            if(previous&&frame<=previous[1])previous[1]=frame+duration;
+            else ranges.push([frame,frame+duration]);
+          }
+        }
+      }
       add('set',ts.set,ts.setDuration,ts.setRefresh);
       if(t.set==='烬城勇者绘卷'&&ts.setDuration!==undefined)add('scrollNightsoul',ts.set,ts.duration('setDuration',20),ts.setRefresh);
       if(name==='夜兰')for(let elapsed=0;elapsed<15;elapsed++)add('yelan'+elapsed,ts.q+elapsed,1);
     });
+    const healingWindows=Object.fromEntries(Object.entries(heals).map(([name,ranges])=>[name,ranges.map(range=>windows.push(range)-1)]));
     const activeAt=at=>windows.map(([start,end])=>at>=start&&at<end);
     const castStates=Object.fromEntries(Object.entries(casts).map(([name,times])=>[name,Object.fromEntries(Object.entries(times).map(([k,at])=>[k,activeAt(at)]))]));
-    return at=>({owners,active:activeAt(at),castStates});
+    return at=>({owners,active:activeAt(at),castStates,healingWindows});
   }
 
   function yelanElapsed(phase){
@@ -411,18 +443,23 @@
     return key?Number(key.slice(5)):-1;
   }
 
-  function effectActive(phase,e){
+  function effectActive(phase,e,recipient){
     const m=phase.owners[e.owner];
     if(!m||e.type==='talent')return true;
     const isOn=key=>m[key]===undefined||phase.active[m[key]];
     const source=e.source,key=e.key;
-    if(e.category==='武器')return isOn('weapon');
+    if(e.category==='武器'){
+      return isOn('weapon')||e.owner==='爱可菲'&&source.startsWith('香韵奏者')&&phase.healingWindows?.[recipient]?.some(i=>phase.active[i]);
+    }
     if(e.category==='圣遗物')return isOn(source==='烬城勇者绘卷'&&e.value===28?'scrollNightsoul':'set');
     if(/祝赐|祝礼/.test(source))return true;
     if(!isOn('other'))return false;
     if(e.type==='flat')return isOn('flat');
     if(e.owner==='申鹤')return isOn(key.startsWith('res_')?'shred':source.endsWith('E')?'e':'q');
-    if(e.owner==='爱可菲')return isOn(key.startsWith('res_')?'shred':'skill');
+    if(e.owner==='爱可菲'){
+      const window=key.startsWith('res_')?'shred':'skill';
+      return [window,window+'Q'].some(key=>m[key]!==undefined&&isOn(key));
+    }
     if(e.owner==='沃雅妮莎'){
       if(/^res_(hydro|cryo)$/.test(key))return isOn('shred');
       if(source.endsWith('C1治疗'))return isOn('heal');
