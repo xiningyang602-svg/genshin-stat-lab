@@ -1,0 +1,28 @@
+name: Verify Teyvat carry rotation metrics release
+on:
+  push:
+    branches: [codex-escoffier-rotation-stage-20261201]
+    paths: ['.codex-release-escoffier-rotation/**', '.github/workflows/codex-escoffier-rotation-release.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify and build clean release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=1585164a9408dfff894ceaa8b6c3d04868fe31e3
+          git merge-base --is-ancestor "$base" HEAD
+          python .codex-release-escoffier-rotation/rebuild.py
+          git rm --cached -r -- .codex-release-escoffier-rotation .github/workflows/codex-escoffier-rotation-release.yml
+          git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$base" -m 'Simplify applied buffs and schedule Escoffier burst')
+          git push origin "$commit:refs/heads/codex-escoffier-rotation-20261201"
+          printf 'Verified release commit: %s\n' "$commit"
