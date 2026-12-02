@@ -43,9 +43,19 @@
   };
   const stellar={'薇斯纳':{4:'stellarSwirl',5:'stellarSwirl',6:'stellarSwirl',8:'stellarSwirl'},'旅行者·冰':{2:'stellarConduct',4:'stellarConduct'},'莱欧斯利':{7:'stellarConduct'},'赛诺':{3:'stellarConduct',8:'stellarConduct',9:'stellarConduct'},'八重神子':{6:'stellarConduct',8:'stellarConduct'},'七七':{2:'stellarConduct'},'梦见月瑞希':{2:'stellarSwirl',6:'stellarSwirl',9:'stellarSwirl'}};
   const names={stellarConduct:'星超导',stellarSwirl:'星扩散',lunarCharged:'月感电',lunarBloom:'月绽放',lunarCrystallize:'月结晶'};
-  // Legacy Mavuika team presets evaluate with the same selected team as the generic metrics.
-  const mavuikaAliases=new Map([['detail-5','detail-2'],['detail-6','detail-4'],['detail-7','detail-4']]);
-  function canonicalId(config,id){return config.character==='玛薇卡'?(mavuikaAliases.get(id)??id):id;}
+  // Legacy burst-Melt presets already used the selected team, like the generic benchmark.
+  const mavuikaAliases=new Map([['detail-6','detail-4'],['detail-7','detail-4']]);
+  const retiredMavuikaMetrics=new Set(['detail-0','detail-1','detail-2','detail-5','detail-9','detail-10']);
+  function canonicalId(config,id){
+    if(config.character!=='玛薇卡')return id;
+    return retiredMavuikaMetrics.has(id)?undefined:mavuikaAliases.get(id)??id;
+  }
+  function configuredIds(config){
+    const ids=config.metricIds;
+    if(!Array.isArray(ids))return undefined;
+    const retained=[...new Set(ids.map(id=>canonicalId(config,id)).filter(id=>id!==undefined))];
+    return ids.length&&!retained.length?undefined:retained;
+  }
   function fieldMinCons(key){return ({zibaiRadianceSpent:6,valeriySkillActive:2})[key]||Number(/C([1-6])/.exec(key)?.[1]||0);}
   function skirkResourceInfo(config){const fromE=45+(Number(config.cons)>=2?10:0),extraCap=Number(config.cons)>=2?22:12,threshold=50+extraCap,requiredRifts=Math.max(0,Math.ceil((threshold-fromE)/8));return {fromE,extraCap,threshold,requiredRifts,defaultSerpent:fromE+8*requiredRifts};}
   function fullSelfStates(config){
@@ -222,7 +232,7 @@
     return result;
   }
   function definitions(config){return [...fixedDefinitions(config),...(g.GRotation?.definitions(config)||[])];}
-  function selected(config){const list=definitions(config),ids=config.metricIds;if(Array.isArray(ids)){const chosen=new Set(ids.map(id=>canonicalId(config,id)));return list.filter(m=>chosen.has(m.id));}const recommended=list.filter(m=>m.recommended);return recommended.length?recommended:list.slice(0,2);}
+  function selected(config){const list=definitions(config),ids=configuredIds(config);if(ids)return list.filter(m=>ids.includes(m.id));const recommended=list.filter(m=>m.recommended);return recommended.length?recommended:list.slice(0,2);}
   function definition(config,id){const canonical=canonicalId(config,id);return definitions(config).find(m=>m.id===canonical);}
   function configFor(config,metric){
     const id=typeof metric==='string'?metric:metric?.id;
@@ -361,5 +371,5 @@
     if(metric.note)notes.push(metric.note);
     return notes;
   }
-  g.GMetrics={settings,definitions,selected,definition,canonicalId,configFor,params,gearStates,describe,ownDefaults,defaultStates,fullSelfStates,fieldMinCons,extraFields,names,skirkResourceInfo};
+  g.GMetrics={settings,definitions,selected,definition,canonicalId,configuredIds,configFor,params,gearStates,describe,ownDefaults,defaultStates,fullSelfStates,fieldMinCons,extraFields,names,skirkResourceInfo};
 })(typeof window==='undefined'?globalThis:window);

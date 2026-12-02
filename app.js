@@ -702,8 +702,11 @@
     config.minRecharge={solo:100,team:100};config.reservedRechargeRolls={solo:0,team:0};
     config.metricSettings=M.settings(config);config.supportMode=config.supportMode||'full';
     if(Array.isArray(config.metricIds)){
-      const allowed=new Set(M.definitions(config).map(m=>m.id));
-      config.metricIds=[...new Set(config.metricIds.map(id=>M.canonicalId(config,id)).filter(id=>allowed.has(id)))];
+      const retained=M.configuredIds(config);
+      if(retained){
+        const allowed=new Set(M.definitions(config).map(m=>m.id));
+        config.metricIds=retained.filter(id=>allowed.has(id));
+      }else delete config.metricIds;
     }
     if(config.weaponComparison?.metricId)config.weaponComparison.metricId=M.canonicalId(config,config.weaponComparison.metricId);
     config.rollQuality='average';config.normalizedBudget=true;
