@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "41ba26c7c64b0fdb1e25dd2433193e8f0243e2b7",
+  "sourceCommit": "708278cc08093851f7c7931dcf304671c2fe6790",
   "files": [
     {
       "path": "app.js",
-      "bytes": 129927,
-      "sha256": "2af5ff8e1136f1a338efd7d9b63c43eb557e19d7d4bec3cb48c08b85f7ca901b"
+      "bytes": 130181,
+      "sha256": "081f677384eeab1ca31dba4e872637634eb213c79864ff8a22e7ccfd64164fff"
     },
     {
       "path": "appearance.css",
@@ -38,8 +38,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 2178,
-      "sha256": "03244f8a8ccc6941b22b22faf6180666436a9157402e582dbbd4877c72813464"
+      "bytes": 2170,
+      "sha256": "0d4069c0e959906118a52f5393f6f5d6ed20ff14504a882506b090465db95211"
     },
     {
       "path": "mechanisms.js",
@@ -83,8 +83,8 @@
     },
     {
       "path": "style.css",
-      "bytes": 25120,
-      "sha256": "ac74659781295f9d7b22980f275194e82d07153eb449811b5b3c458e4beb72be"
+      "bytes": 25040,
+      "sha256": "179535eba175311b14e38808c8d77f46a50fd9354e871b6502cdda8fe769563a"
     },
     {
       "path": "substat-score.js",
@@ -108,8 +108,8 @@
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 14917377,
-      "sha256": "7a5f7ad1a55d387127262ea345087cb0d87582bf168fb57c3b13d450f4869f4b"
+      "bytes": 14917424,
+      "sha256": "7db575bd64518a165fb282afa3dbbd67977d4eea4de559df0253d1a7a9e85012"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",

@@ -20,7 +20,11 @@ select optgroup {font-weight:700;}
 .metric-assumptions{margin:15px 0;padding:14px 17px;background:var(--accent-wash);border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.8}.metric-assumptions ul{margin:6px 0 0;padding-left:18px}.critical-value{font-size:14px;color:var(--muted);margin:-3px 0 12px}.critical-value strong{font-size:21px;color:var(--ink);margin-left:8px}
 .result-grid>.result-card:only-child{grid-column:1 / -1}
 .crit-panel{margin:16px 0}.crit-heading{font-size:13px;color:var(--muted);margin:12px 0 5px}.crit-panel .result-mini{margin:0;display:flex;gap:8px 16px;flex-wrap:wrap}.crit-panel .result-mini strong{font-weight:600;color:var(--ink)}.crit-note{font-size:12px;line-height:1.8;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}.artifact-crit{color:var(--accent)}
-.support-report{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.support-report h4{font-size:15px;margin:0 0 6px}.support-effects{min-width:360px}.support-effects td{vertical-align:top;overflow-wrap:anywhere}.support-effects td:nth-child(2){min-width:105px}.auto-support-note{margin-top:10px}
+.support-report{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.support-report h4{font-size:15px;margin:0 0 6px}.auto-support-note{margin-top:10px}
+.support-effects{table-layout:fixed}
+.support-effects th:first-child{width:38%}
+.support-effects td{vertical-align:top;overflow-wrap:anywhere}
+.support-effect-note{display:block;color:var(--muted);font-size:.85em}
 .buff-status{display:block;font-size:12px;margin-top:4px;line-height:1.6;color:var(--muted)}.disabled-state{opacity:.55}
 .ocr-upload{transition:background-color .12s,border-color .12s,box-shadow .12s}.ocr-drop-hint{font-size:14px;line-height:1.7;color:var(--accent);margin:9px 0;font-weight:500}.ocr-drop-active{display:none}.ocr-upload.drag-over{background:var(--accent-wash);border-color:var(--accent);box-shadow:0 0 0 3px var(--ring-shadow)}.ocr-upload.drag-over .ocr-drop-idle{display:none}.ocr-upload.drag-over .ocr-drop-active{display:inline}.ocr-upload[aria-busy="true"] .ocr-drop-hint{color:var(--muted)}
 .settlement-caption{font-size:13px;line-height:1.9;color:var(--muted);margin:0 0 14px;overflow-wrap:anywhere}.settlement-label{color:var(--accent);font-weight:600;margin-right:8px}.settlement-stat{display:inline-block;margin-right:14px}.settlement-stat strong{color:var(--ink);font-weight:500}.settlement-group{margin:2px 0}.settlement-range-note{display:block;font-size:12px;color:var(--muted)}
@@ -35,9 +39,6 @@ select optgroup {font-weight:700;}
 /* Readable form labels and explanatory text, while preserving the responsive grids. */
 .field label{color:var(--label);overflow-wrap:anywhere}.field input,.field select,.field textarea{min-height:40px}.help,.panel-intro,.crit-note{color:var(--muted)}.card-head{flex-wrap:wrap}.card-head h3{min-width:0}.section-tag{font-size:10px}
 .axis-plan{display:grid;gap:9px;margin-bottom:12px}
-.rotation-support-effects{table-layout:fixed}
-.rotation-support-effects th:first-child{width:31%}
-.rotation-support-effects th:nth-child(2){width:34%}
 .axis-plan>div{display:grid;gap:3px;padding:9px 12px;background:var(--wash);border:1px solid var(--line);border-radius:8px}
 .axis-plan span{color:var(--label);font-size:.92em}
 .axis-inputs{margin-bottom:12px}

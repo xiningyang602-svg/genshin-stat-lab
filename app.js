@@ -575,19 +575,35 @@
     const sourceRows=list=>list.map(e=>'<tr><td>'+esc(e.owner||t.owner)+' · '+esc(e.source)+'</td><td>'+esc(names[e.stat])+' '+(e.points>=0?'+':'')+value(e.stat,e.points)+(e.key?.endsWith('Pct')?'（白字×'+fmt(e.value,3)+'%）':'')+'</td><td>'+esc(e.policy==='baseline-excluded'?'常驻已包含，先拆分后重算':e.policy==='direct'||e.policy==='columbinaC2'?'允许一般转化':e.policy==='nicoleC2'?'借入属性；布伦妮鼓舞有单独例外':'计入总属性，按具体技能判断能否再转化')+'</td></tr>').join('');
     return '<details class="method-details support-panel-details"><summary>辅助属性如何得到 · 常驻输入 → 本次采用值</summary><p class="help">'+esc(p.timing)+'。数值来自本次结果；输入已含装备常驻属性，以下只补临时变化并按来源限制转化。</p><div class="table-wrap"><table class="data-table"><thead><tr><th>属性</th><th>常驻输入</th><th>命中时总值</th><th>本次技能采用</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(sources.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>属性来源</th><th>实际变化</th><th>转化规则</th></tr></thead><tbody>'+sourceRows(sources)+'</tbody></table></div>':'<p class="help">本次没有额外的相关属性变化。</p>')+(cast.length?'<p class="help">施放取样时另有的来源（只对相应锁定属性的技能生效）：</p><div class="table-wrap"><table class="data-table"><tbody>'+sourceRows(cast)+'</tbody></table></div>':'')+(refresh.length?'<p class="help">最近一次武器刷新时另有的来源（只保存在该轮武器增益内）：</p><div class="table-wrap"><table class="data-table"><tbody>'+sourceRows(refresh)+'</tbody></table></div>':'')+'</details>';
   }
+  function supportEffectsTable(items,other=false){
+    const effects=new Map();
+    for(const e of items){
+      const key=JSON.stringify([e.id,e.key,e.reason]);
+      const row=effects.get(key);
+      if(!row){
+        effects.set(key,{...e,min:e.value,max:e.value});
+        continue;
+      }
+      row.min=Math.min(row.min,e.value);
+      row.max=Math.max(row.max,e.value);
+      row.count=(row.count||0)+(e.count||0);
+      if(row.quota!==e.quota)row.quota=undefined;
+    }
+    const unit=k=>k.startsWith('talent')?'级':['mastery','masteryBorrowed','atkPlus','atkBorrowed','hpPlus','defPlus','flat'].includes(k)?'':'%';
+    const number=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:4});
+    const rows=[...effects.values()].map(e=>{
+      const value=n=>(n>=0?'+':'')+number(n)+unit(e.key);
+      const gain=e.min===e.max?value(e.min):value(e.min)+' 至 '+value(e.max);
+      const uses=e.count>0?'实际 '+number(e.count)+' 次'+(Number.isFinite(e.quota)&&e.quota>=e.count?' / '+number(e.quota)+' 次可用':''):'';
+      const notes=[uses,e.reason].filter(Boolean).map(note=>'<small class="support-effect-note">'+esc(note)+'</small>').join('');
+      return '<tr><td>'+esc(e.category)+'<br>'+esc(e.source)+'</td><td>'+esc(window.GTeam.effectLabel(e.key))+' <strong class="num">'+gain+'</strong>'+notes+'</td></tr>';
+    }).join('');
+    return '<div class="table-wrap"><table class="data-table support-effects"><thead><tr><th scope="col">来源</th><th scope="col">'+(other?'受限或未采用的增益':'本次采用的增益')+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }
   function teamReport(r,{prefix='',stateKey='team-report:'+tab}={}){
     const v=r?.base||r,a=window.GTeam.report(v?.teamAudit);if(!v?.teamAudit)return '';
     const records=a.records||[],people=new Map((a.snapshots||[]).map(t=>[t.owner,t]));for(const e of records)if(!people.has(e.owner))people.set(e.owner,null);
-    const unit=k=>k.startsWith('talent')?'级':['mastery','masteryBorrowed','atkPlus','atkBorrowed','hpPlus','defPlus','flat'].includes(k)?'':'%';
-    const segments=v.axis?(a.targets?.length||0):0;
-    const coverage=e=>{
-      const targets=e.displayStatus==='used'?e.usedTargets:e.targets;
-      const times=e.count?'实际 '+fmt(e.count,2)+' 次'+(Number.isFinite(e.quota)?' / '+fmt(e.quota,2)+' 次可用':''):'';
-      const affected=segments?(times||!targets.length?'':targets.length===segments?'整轮':'覆盖 '+targets.length+' / '+segments+' 段'):targets.map(esc).join('、');
-      return [affected,times,e.reason?'<span class="help">'+esc(e.reason)+'</span>':''].filter(Boolean).join('<br>');
-    };
-    const table=(items,other=false)=>'<div class="table-wrap"><table class="data-table support-effects'+(segments?' rotation-support-effects':'')+'"><thead><tr><th>来源</th><th>'+(other?'受限或未采用的增益':'本次采用的增益')+'</th><th>'+(segments?'覆盖 / 次数':'适用分项 / 次数')+'</th></tr></thead><tbody>'+items.map(e=>'<tr><td>'+esc(e.category)+'<br>'+esc(e.source)+'</td><td>'+esc(window.GTeam.effectLabel(e.key))+' <strong class="num">'+(e.value>=0?'+':'')+Number(e.value).toLocaleString('zh-CN',{maximumFractionDigits:4})+unit(e.key)+'</strong></td><td>'+coverage(e)+'</td></tr>').join('')+'</tbody></table></div>';
-    const body=[...people].map(([name,t])=>{const rows=records.filter(e=>e.owner===name),used=rows.filter(e=>e.displayStatus==='used'),other=rows.filter(e=>e.displayStatus==='other');return '<section class="support-report"><h4>'+esc(name)+'</h4>'+(t?'<p class="help">'+t.cons+'命 · '+esc(t.weapon)+' 精'+t.refine+' · '+(name==='瓦列里'?'A'+t.talents.a+' / ':'')+'E'+t.talents.e+' / Q'+t.talents.q+' · '+esc(t.set==='none'?'未选套装':t.set)+'</p><div class="stat-pills">'+Object.entries(t.inputs||{}).filter(([,n])=>n!==undefined&&n!=='').map(([k,n])=>'<span class="stat-pill">'+esc(({atk:'攻击',hp:'生命',def:'防御',mastery:'精通',cpct:'暴率',recharge:'充能'})[k]||k)+' '+fmt(n,2)+(['cpct','recharge'].includes(k)?'%':'')+'</span>').join('')+'</div>'+supportPanelReport(t):'')+(used.length?table(used):'<p class="help">此来源没有直接用于本指标的额外伤害增益。对其他辅助的属性影响，可在相应辅助的属性明细中查看。</p>')+(other.length?'<details class="method-details"><summary>本指标的覆盖与限制说明 · '+other.length+'项</summary>'+table(other,true)+'</details>':'')+'</section>';}).join('');
+    const body=[...people].map(([name,t])=>{const rows=records.filter(e=>e.owner===name),used=rows.filter(e=>e.displayStatus==='used'),other=rows.filter(e=>e.displayStatus==='other');return '<section class="support-report"><h4>'+esc(name)+'</h4>'+(t?'<p class="help">'+t.cons+'命 · '+esc(t.weapon)+' 精'+t.refine+' · '+(name==='瓦列里'?'A'+t.talents.a+' / ':'')+'E'+t.talents.e+' / Q'+t.talents.q+' · '+esc(t.set==='none'?'未选套装':t.set)+'</p><div class="stat-pills">'+Object.entries(t.inputs||{}).filter(([,n])=>n!==undefined&&n!=='').map(([k,n])=>'<span class="stat-pill">'+esc(({atk:'攻击',hp:'生命',def:'防御',mastery:'精通',cpct:'暴率',recharge:'充能'})[k]||k)+' '+fmt(n,2)+(['cpct','recharge'].includes(k)?'%':'')+'</span>').join('')+'</div>'+supportPanelReport(t):'')+(used.length?supportEffectsTable(used):'<p class="help">此来源没有直接用于本指标的额外伤害增益。对其他辅助的属性影响，可在相应辅助的属性明细中查看。</p>')+(other.length?'<details class="method-details"><summary>本指标的覆盖与限制说明</summary>'+supportEffectsTable(other,true)+'</details>':'')+'</section>';}).join('');
     const geoNote=(v.teamAudit.records||[]).some(e=>/双岩共鸣/.test(e.source||''))&&(v.teamAudit.targets||[]).some(t=>(t.calls||[]).some(c=>c.rx==='lunarCrystallize'))?'<p class="help">双岩的15%普通伤害加成不作用于月结晶伤害；20%岩减抗仍按触发状态计入，下方只列本指标实际采用项。</p>':'';
     return card('本次组队计算 · 实际增益清单',prefix+geoNote+body,{detail:true,stateKey});
   }
