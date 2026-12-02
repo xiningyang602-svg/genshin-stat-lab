@@ -701,7 +701,11 @@
   function sync() {
     config.minRecharge={solo:100,team:100};config.reservedRechargeRolls={solo:0,team:0};
     config.metricSettings=M.settings(config);config.supportMode=config.supportMode||'full';
-    if(Array.isArray(config.metricIds)){const allowed=new Set(M.definitions(config).map(m=>m.id));config.metricIds=config.metricIds.filter(id=>allowed.has(id));}
+    if(Array.isArray(config.metricIds)){
+      const allowed=new Set(M.definitions(config).map(m=>m.id));
+      config.metricIds=[...new Set(config.metricIds.map(id=>M.canonicalId(config,id)).filter(id=>allowed.has(id)))];
+    }
+    if(config.weaponComparison?.metricId)config.weaponComparison.metricId=M.canonicalId(config,config.weaponComparison.metricId);
     config.rollQuality='average';config.normalizedBudget=true;
     config.team={};for(const r of config.teamRows||[])config.team[r.key]=(config.team[r.key]||0)+Number(r.value||0);
     if(config.setChoice==='none')config.sets=[];

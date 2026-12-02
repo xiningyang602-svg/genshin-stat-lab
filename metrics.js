@@ -43,6 +43,9 @@
   };
   const stellar={'薇斯纳':{4:'stellarSwirl',5:'stellarSwirl',6:'stellarSwirl',8:'stellarSwirl'},'旅行者·冰':{2:'stellarConduct',4:'stellarConduct'},'莱欧斯利':{7:'stellarConduct'},'赛诺':{3:'stellarConduct',8:'stellarConduct',9:'stellarConduct'},'八重神子':{6:'stellarConduct',8:'stellarConduct'},'七七':{2:'stellarConduct'},'梦见月瑞希':{2:'stellarSwirl',6:'stellarSwirl',9:'stellarSwirl'}};
   const names={stellarConduct:'星超导',stellarSwirl:'星扩散',lunarCharged:'月感电',lunarBloom:'月绽放',lunarCrystallize:'月结晶'};
+  // Legacy Mavuika team presets evaluate with the same selected team as the generic metrics.
+  const mavuikaAliases=new Map([['detail-5','detail-2'],['detail-6','detail-4'],['detail-7','detail-4']]);
+  function canonicalId(config,id){return config.character==='玛薇卡'?(mavuikaAliases.get(id)??id):id;}
   function fieldMinCons(key){return ({zibaiRadianceSpent:6,valeriySkillActive:2})[key]||Number(/C([1-6])/.exec(key)?.[1]||0);}
   function skirkResourceInfo(config){const fromE=45+(Number(config.cons)>=2?10:0),extraCap=Number(config.cons)>=2?22:12,threshold=50+extraCap,requiredRifts=Math.max(0,Math.ceil((threshold-fromE)/8));return {fromE,extraCap,threshold,requiredRifts,defaultSerpent:fromE+8*requiredRifts};}
   function fullSelfStates(config){
@@ -189,6 +192,8 @@
     const helperIndices={'九条裟罗':[0],'坎蒂丝':[2],'砂糖':[2],'塔利雅':[3],'伊安珊':[3],'多莉':[1]};
     const minCons={'阿蕾奇诺':{1:2},'爱诺':{3:2},'艾梅莉埃':{6:6},'珐露珊':{2:6},'基尼奇':{1:2},'玛拉妮':{2:1},'尼可':{5:1},'赛诺':{7:6,9:6},'夏沃蕾':{3:2}};
     for(let i=0;i<R[key].details.length;i++){
+      const id='detail-'+i;
+      if(canonicalId(config,id)!==id)continue;
       const d=E.resolveDetail(config,i);if(!d||!E.isDamageDetail(d)||d.cons>cons||/^基础普攻/.test(d.title||'')||/每层|提升值|伤害增加|持续时间|上限|恢复量/.test(d.title||''))continue;
       if(helperIndices[key]?.includes(i)||cons<(minCons[key]?.[i]||0))continue;
       if(key==='艾梅莉埃'&&i===2&&config.weapon!=='息灾')continue;
@@ -208,18 +213,21 @@
       if(key==='恰斯卡'&&i<=3){extra.event='chasca-normal';if(cons>=6)result.push(make('chasca-c6-'+i,'C6命袭强化·'+base,[row(i)],{...extra,event:'chasca-enhanced',note:'下一轮对应追影弹/焕光追影弹领取120%暴伤；不作用C2/C4独立爆炸和Q。'}));}
       if(key==='奥黛塔'){
         for(const [mode,rx]of [['sc','stellarConduct'],['ss','stellarSwirl']])result.push(make('odette-'+mode+'-'+i,base.replace(/星超导\/星扩散|星烁/g,names[rx])+' · '+names[rx],[row(i)],{...extra,reaction:rx,mode}));
-      }else result.push(make('detail-'+i,base,[row(i)],extra));
+      }else result.push(make(id,base,[row(i)],extra));
     }
-    const preferred=typeof R[key].defDmgIdx==='number'?R[key].defDmgIdx:null;
-    result.sort((a,b)=>(a.sourceIndex===preferred?-1:0)-(b.sourceIndex===preferred?-1:0));
+    const preferred=typeof R[key].defDmgIdx==='number'?canonicalId(config,'detail-'+R[key].defDmgIdx):null;
+    const priority=m=>'detail-'+m.sourceIndex===preferred?-1:0;
+    result.sort((a,b)=>priority(a)-priority(b));
     if(!result.length){const i=R[key].details.findIndex(d=>E.isDamageDetail(d)&&(d.cons||0)<=cons);if(i>=0)result.push(make('detail-'+i,E.resolveDetail(config,i).title,[row(i)]));}
     return result;
   }
   function definitions(config){return [...fixedDefinitions(config),...(g.GRotation?.definitions(config)||[])];}
-  function selected(config){const list=definitions(config),ids=config.metricIds;if(Array.isArray(ids))return list.filter(m=>ids.includes(m.id));const recommended=list.filter(m=>m.recommended);return recommended.length?recommended:list.slice(0,2);}
-  function definition(config,id){return definitions(config).find(m=>m.id===id);}
+  function selected(config){const list=definitions(config),ids=config.metricIds;if(Array.isArray(ids)){const chosen=new Set(ids.map(id=>canonicalId(config,id)));return list.filter(m=>chosen.has(m.id));}const recommended=list.filter(m=>m.recommended);return recommended.length?recommended:list.slice(0,2);}
+  function definition(config,id){const canonical=canonicalId(config,id);return definitions(config).find(m=>m.id===canonical);}
   function configFor(config,metric){
-    const m=typeof metric==='string'?definition(config,metric):metric;if(!m)throw Error('请选择当前角色有效的伤害指标。');
+    const id=typeof metric==='string'?metric:metric?.id;
+    const m=typeof metric==='string'||canonicalId(config,id)!==id?definition(config,id):metric;
+    if(!m)throw Error('请选择当前角色有效的伤害指标。');
     const {entries,...metadata}=m,cfg=clone(config);cfg._metric=clone(m.axis?metadata:m);cfg.goal='rotation';cfg.rotation=clone(entries);cfg.conditions={...cfg.conditions};
     if(m.axis)cfg._metric.axis.setup=g.GRotation.setup(cfg,m);
     if(m.axis?.needsHydro){cfg.conditions.moonCage=true;cfg.conditions.geoShredActive=true;}
@@ -353,5 +361,5 @@
     if(metric.note)notes.push(metric.note);
     return notes;
   }
-  g.GMetrics={settings,definitions,selected,definition,configFor,params,gearStates,describe,ownDefaults,defaultStates,fullSelfStates,fieldMinCons,extraFields,names,skirkResourceInfo};
+  g.GMetrics={settings,definitions,selected,definition,canonicalId,configFor,params,gearStates,describe,ownDefaults,defaultStates,fullSelfStates,fieldMinCons,extraFields,names,skirkResourceInfo};
 })(typeof window==='undefined'?globalThis:window);

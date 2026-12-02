@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "708278cc08093851f7c7931dcf304671c2fe6790",
+  "sourceCommit": "d3f5c08fd4c5f5cba9f73c803c29dd54154e1be8",
   "files": [
     {
       "path": "app.js",
-      "bytes": 130181,
-      "sha256": "081f677384eeab1ca31dba4e872637634eb213c79864ff8a22e7ccfd64164fff"
+      "bytes": 130378,
+      "sha256": "ac03c785bfce6908a1766cb4e803835712cf20c177a6608e6b254545bea23306"
     },
     {
       "path": "appearance.css",
@@ -38,8 +38,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 2170,
-      "sha256": "0d4069c0e959906118a52f5393f6f5d6ed20ff14504a882506b090465db95211"
+      "bytes": 2179,
+      "sha256": "7921d6cd10c54846f5f3f37bfa8ae28a31ead9785fc447485419b449a540902e"
     },
     {
       "path": "mechanisms.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "metrics.js",
-      "bytes": 41428,
-      "sha256": "accf3508afd4d974a373756770170ae79173ad6d88109374b0ce6f9a264af5d5"
+      "bytes": 42064,
+      "sha256": "ab65f6d54ef25f831e97a70395942fa95b4c269bf4eadc84b0d1d01571d6525c"
     },
     {
       "path": "panel-import.js",
@@ -108,8 +108,8 @@
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 14917424,
-      "sha256": "7db575bd64518a165fb282afa3dbbd67977d4eea4de559df0253d1a7a9e85012"
+      "bytes": 14917720,
+      "sha256": "439b1d95470d816eeb451a2ba17e1fd530d381c0d94095e7de598e16e690454d"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -213,8 +213,8 @@
     },
     {
       "path": "weapon-comparison.js",
-      "bytes": 6440,
-      "sha256": "a213109bbee7668d33f5f498a1b5b611e05a47d2ef24323683e9bb46c4e266c4"
+      "bytes": 6485,
+      "sha256": "3613e24effed2bc63a6d802e9458d3477e4d80844dbefdf1ec4fed604c8ec756"
     }
   ]
 }

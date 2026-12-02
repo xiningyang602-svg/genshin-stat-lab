@@ -21,9 +21,10 @@
   }
   function settings(config){
     const value=config.weaponComparison||{},metrics=M.definitions(config),allowed=new Set(metrics.map(m=>m.id));
+    const metricId=M.canonicalId(config,value.metricId);
     const rows=Array.isArray(value.rows)?value.rows.slice(0,60).map(row=>({weapon:String(row?.weapon||''),refine:Number(row?.refine??1),enabled:row?.enabled!==false})):defaults(config);
     const mains=Object.fromEntries(Object.entries(pools).map(([slot,list])=>[slot,list.includes(value.mains?.[slot])?value.mains[slot]:'auto']));
-    return {rows,mains,metricId:allowed.has(value.metricId)?value.metricId:M.selected(config)[0]?.id||metrics[0]?.id||''};
+    return {rows,mains,metricId:allowed.has(metricId)?metricId:M.selected(config)[0]?.id||metrics[0]?.id||''};
   }
   function cancelled(signal){if(signal?.aborted){const error=new Error('已取消武器对比。');error.name='AbortError';throw error;}}
   function candidates(config,locks,active){
