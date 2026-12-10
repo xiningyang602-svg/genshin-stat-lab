@@ -1,0 +1,28 @@
+name: Verify Teyvat character list release
+on:
+  push:
+    branches: [codex-character-list-stage-20261210]
+    paths: ['.codex-release-character-list/**', '.github/workflows/codex-character-list-release.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify and build clean release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=c31d31f8a36611e87e0594f44878ece6fef142d0
+          git merge-base --is-ancestor "$base" HEAD
+          python .codex-release-character-list/rebuild.py
+          git rm --cached -r -- .codex-release-character-list .github/workflows/codex-character-list-release.yml
+          git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$base" -m 'Add searchable character dropdown')
+          git push origin "$commit:refs/heads/codex-character-list-20261210"
+          printf 'Verified release commit: %s\n' "$commit"
