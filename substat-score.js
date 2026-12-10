@@ -23,7 +23,7 @@
     const fixed={mode:'artifacts',stats:{...anchor.stats}};
     for(const key of active)fixed.stats[key]=Number(main[key]||0);
     const count=Object.values(allocation).reduce((sum,n)=>sum+n,0);
-    return {cfg:{...cfg,budget:count},count,active,allocation,substats,units,fixed,estimated:config.panelMode!=='artifacts'};
+    return {cfg:{...cfg,budget:count},count,active,allocation,substats,units,fixed,estimated:config.panelMode!=='artifacts'||config.artifactInputSource==='截图识别后已核对'&&(config.artifactPrecision?.method!=='tier-midpoint-v1'||config.artifactPrecision.ambiguous>0)};
   }
 
   async function compare(config,scope,current,onProgress=()=>{}){

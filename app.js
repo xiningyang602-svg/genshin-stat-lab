@@ -61,6 +61,7 @@
   function set(path,value,obj=config){const keys=path.split('.');let a=obj;for(let i=0;i<keys.length-1;i++){const k=keys[i];if(a[k]==null)a[k]=/^\d+$/.test(keys[i+1])?[]:{};a=a[k];}a[keys.at(-1)]=value;}
   function clear(path){const keys=path.split('.'),key=keys.pop(),parent=get(keys.join('.'));if(parent)delete parent[key];}
   function save(){try{localStorage.setItem(storageKey,JSON.stringify(config));}catch{}}
+  function markArtifactManual(){config.artifactInputSource='手动填写';delete config.artifactPrecision;}
   const fmt=(n,d=0)=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:d,minimumFractionDigits:d});
   const pct=n=>(n>0?'+':'')+fmt(n,Math.abs(n)>0&&Math.abs(n)<.01?4:2)+'%';
   function option(value,label,selected){return '<option value="'+esc(value)+'"'+(String(value)===String(selected)?' selected':'')+'>'+esc(label)+'</option>';}
@@ -323,7 +324,9 @@
       const keys=Object.keys(E.ROLLS);
       if(config.artifactInputSource==='截图识别后已核对'&&!ocr.editTotals){
         const percent=k=>k.endsWith('Pct')||['cpct','cdmg','recharge'].includes(k),rows=keys.map(k=>'<tr><th scope="row">'+esc(E.LABELS[k])+'</th><td class="num">'+Number(config.artifactPanel?.[k]||0).toLocaleString('zh-CN',{maximumFractionDigits:3})+(percent(k)?'%':'')+'</td></tr>').join('');
-        return card('已采用截图 · 五件自动合计',mode+'<p class="panel-intro applied-totals-note">五件主、副属性已自动合计。</p><table class="ocr-applied-totals"><tbody>'+rows+'</tbody></table><p class="help">这里仅包含圣遗物原始属性；角色、武器、套装效果及属性转化由网站计算。</p><button class="add-btn" data-action="artifact-edit">需要修正时，手动修改合计</button>',{tag:'SCREENSHOT / APPLIED'});
+        const precision=config.artifactPrecision,exact=Number(precision?.exact),ambiguous=Number(precision?.ambiguous),refined=precision?.method==='tier-midpoint-v1'&&Number.isInteger(exact)&&Number.isInteger(ambiguous)&&exact>=0&&ambiguous>=0&&exact+ambiguous===20;
+        const note=refined?'已按四档反推：'+exact+'项精确，'+ambiguous+'项取区间中点。':'五件主、副属性已自动合计。';
+        return card('已采用截图 · 五件自动合计',mode+'<p class="panel-intro applied-totals-note">'+note+'</p><table class="ocr-applied-totals"><tbody>'+rows+'</tbody></table><p class="help">这里仅包含圣遗物原始属性；角色、武器、套装效果及属性转化由网站计算。</p><button class="add-btn" data-action="artifact-edit">需要修正时，手动修改合计</button>',{tag:'SCREENSHOT / APPLIED'});
       }
       return card('手动填写五件圣遗物合计',mode+'<p class="panel-intro">填写五件主、副属性合计（包含花4780生命、羽311攻击），不含角色、武器和套装效果。</p><div class="fields">'+keys.map(k=>field(E.LABELS[k]+(['cpct','cdmg','recharge'].includes(k)?' %':''),'artifactPanel.'+k,'number',{min:0})).join('')+'</div><p class="help">杯的元素/物理伤害与冠的治疗加成由所选主词条确定；请确认三个主属性与实际装备一致。</p><button class="add-btn" data-action="artifact-example" style="margin-top:12px">填入只有五件主词条的示例，再修改副属性合计</button>'+rollConversionInfo(),{tag:'MANUAL TOTALS / INPUT'});
     }
@@ -338,7 +341,7 @@
     const allSubs=[['','待核对属性'],...Object.keys(E.ROLLS).map(k=>[k,E.LABELS[k]])],selected={...config,...draft.configuration},weaponOptions=Guides.weaponOptions(config.character,{custom:true});
     const unread=draft.pieces.reduce((n,p,i)=>n+(i>=2&&!p.main.key?1:0)+p.subs.filter(s=>!s.key||s.value==='').length,0),unreadNotice=unread?'<p class="warnings" role="status">有 '+unread+' 项属性未能可靠确认，已留空或标记待核对。请对照裁图补充后再采用。</p>':'';
     const pieces=draft.pieces.map((p,i)=>'<details class="ocr-piece" open><summary>'+esc(p.slot)+'</summary>'+(p.preview?'<img class="ocr-crop" src="'+p.preview+'" alt="'+esc(p.slot)+'截图原文">':'')+(i<2?'<p class="help">主属性：'+(i===0?'生命值4780':'攻击力311')+'</p>':ocrField(p.slot+'主属性','pieces.'+i+'.main.key',p.main.key,[['','待核对主属性'],...mainOptions[['sands','goblet','circlet'][i-2]].map(k=>[k,E.LABELS[k]+' '+E.MAIN[k]+(k==='mastery'?'':'%')])]))+'<div class="ocr-substats">'+p.subs.map((s,j)=>'<div class="ocr-row">'+ocrField(p.slot+'副属性'+(j+1),'pieces.'+i+'.subs.'+j+'.key',s.key,allSubs)+ocrField(p.slot+'副属性'+(j+1)+'数值','pieces.'+i+'.subs.'+j+'.value',s.value)+'</div>').join('')+'</div></details>').join('');
-    return imageInput+upload+'<div class="ocr-review"><h4>识别结果 · 核对后再计算</h4><p class="help">主角色：'+esc(draft.character)+'（沿用所选角色）。识别完成后还需采用：核对五件属性，勾选下方“我已核对”，点击“采用这些圣遗物并计算收益”。采用后自动汇总，无需另填合计。未读到的内容保留当前配置。</p><div class="fields">'+ocrField('识别配置：命座','configuration.cons',selected.cons,[0,1,2,3,4,5,6].map(n=>[n,n+'命']))+ocrField('识别配置：武器精炼','configuration.refine',selected.refine,[1,2,3,4,5].map(n=>[n,'精炼'+n]))+ocrField('识别配置：角色等级','configuration.level',selected.level)+['a','e','q'].map(k=>ocrField(({a:'普攻',e:'战技',q:'爆发'})[k]+'实际等级','configuration.actualTalents.'+k,selected.actualTalents?.[k])).join('')+'</div>'+ocrField('识别配置：武器','configuration.weapon',selected.weapon,weaponOptions)+'<p class="help">套装仍使用当前已选的'+esc(config.setChoice==='none'?'未选套装':config.setChoice)+'。未读到的等级与天赋沿用已选配置；实际等级由网站扣除命座/队伍加级后保存。'+(draft.detected.weaponUncertain?'武器名称有近似识别，请重点核对。':'')+'</p>'+unreadNotice+pieces+'<label class="check-row ocr-confirm"><input type="checkbox" data-ocr-confirm'+(ocr.confirmed?' checked':'')+'>我已核对角色配置、套装和五件属性</label><button class="primary ocr-apply" data-action="ocr-apply"'+(!ocr.confirmed||busy?' disabled':'')+'>采用这些圣遗物并计算收益 →</button><button class="soft-btn" data-action="ocr-dismiss">放弃此次识别</button></div>';
+    return imageInput+upload+'<div class="ocr-review"><h4>识别结果 · 核对后再计算</h4><p class="help">主角色：'+esc(draft.character)+'（沿用所选角色）。识别完成后还需采用：核对五件属性，勾选下方“我已核对”，点击“采用这些圣遗物并计算收益”。采用后自动按四档反推并汇总，有多种可能值时取区间中点。未读到的内容保留当前配置。</p><div class="fields">'+ocrField('识别配置：命座','configuration.cons',selected.cons,[0,1,2,3,4,5,6].map(n=>[n,n+'命']))+ocrField('识别配置：武器精炼','configuration.refine',selected.refine,[1,2,3,4,5].map(n=>[n,'精炼'+n]))+ocrField('识别配置：角色等级','configuration.level',selected.level)+['a','e','q'].map(k=>ocrField(({a:'普攻',e:'战技',q:'爆发'})[k]+'实际等级','configuration.actualTalents.'+k,selected.actualTalents?.[k])).join('')+'</div>'+ocrField('识别配置：武器','configuration.weapon',selected.weapon,weaponOptions)+'<p class="help">套装仍使用当前已选的'+esc(config.setChoice==='none'?'未选套装':config.setChoice)+'。未读到的等级与天赋沿用已选配置；实际等级由网站扣除命座/队伍加级后保存。'+(draft.detected.weaponUncertain?'武器名称有近似识别，请重点核对。':'')+'</p>'+unreadNotice+pieces+'<label class="check-row ocr-confirm"><input type="checkbox" data-ocr-confirm'+(ocr.confirmed?' checked':'')+'>我已核对角色配置、套装和五件属性</label><button class="primary ocr-apply" data-action="ocr-apply"'+(!ocr.confirmed||busy?' disabled':'')+'>采用这些圣遗物并计算收益 →</button><button class="soft-btn" data-action="ocr-dismiss">放弃此次识别</button></div>';
   }
   async function recognizeScreenshot(file){
     if(ocr.busy||busy)return;
@@ -360,7 +363,7 @@
       const next={...copy(config),cons:Number(v.cons),refine:Number(v.refine),weapon:v.weapon,level:v.level};E.getStats(E.character(next.character),v.level);
       if(v.actualTalents){const info=window.GTeam.talentInfo(next,null,next.teammates.some(t=>t.character)?'team':'solo');for(const k of ['a','e','q']){const level=Number(v.actualTalents[k])-Number(info.uplift[k]||0);if(!Number.isInteger(level)||level<1||level>10)throw Error('请核对识别配置的天赋等级与命座是否一致。');next.talents[k]=level;}}
       config=next;
-      config.mains=parsed.mains;config.artifactPanel=parsed.stats;config.panelExtra={...config.panelExtra,atkPct:parsed.stats.atkPct};config.panelMode='artifacts';config.artifactInputSource='截图识别后已核对';ocr.draft=null;ocr.confirmed=false;ocr.editTotals=false;tab='marginal';markDirty();render();await calculate();
+      config.mains=parsed.mains;config.artifactPanel=parsed.stats;config.panelExtra={...config.panelExtra,atkPct:parsed.stats.atkPct};config.panelMode='artifacts';config.artifactInputSource='截图识别后已核对';config.artifactPrecision=parsed.precision;ocr.draft=null;ocr.confirmed=false;ocr.editTotals=false;tab='marginal';markDirty();render();await calculate();
     }catch(e){ocr.error=e.message;render();root.querySelector('.ocr-review, .ocr-upload')?.scrollIntoView({behavior:'smooth',block:'start'});}
   }
   function buffsCard() {
@@ -825,7 +828,7 @@
     if(el.dataset.ocrPath){set(el.dataset.ocrPath,el.type==='number'&&el.value!==''?Number(el.value):el.value,ocr.draft);ocr.confirmed=false;const b=root.querySelector('.ocr-apply');if(b)b.disabled=true;const check=root.querySelector('[data-ocr-confirm]');if(check)check.checked=false;pendingOcrUi();return;}
     if(el.id==='character-search'){showSearch(el.value);return;}
     if(el.id==='budget-range'){config.budget=Number(el.value);const input=document.getElementById('budget-number');if(input)input.value=el.value;markDirty();return;}
-    if(el.dataset.path&&el.type!=='checkbox'&&el.tagName!=='SELECT') {if(el.dataset.path.startsWith('artifactPanel.'))config.artifactInputSource='手动填写';customSelfFor(el.dataset.path);if(el.value===''&&(el.dataset.path.includes('.params.')||el.dataset.path.startsWith('singleParams.')||el.dataset.path.includes('teamState.')))clear(el.dataset.path);else set(el.dataset.path,controlValue(el));markDirty();}
+    if(el.dataset.path&&el.type!=='checkbox'&&el.tagName!=='SELECT') {if(el.dataset.path.startsWith('artifactPanel.'))markArtifactManual();customSelfFor(el.dataset.path);if(el.value===''&&(el.dataset.path.includes('.params.')||el.dataset.path.startsWith('singleParams.')||el.dataset.path.includes('teamState.')))clear(el.dataset.path);else set(el.dataset.path,controlValue(el));markDirty();}
   });
   root.addEventListener('change',event=>{
     const el=event.target;
@@ -837,7 +840,7 @@
     if(el.dataset.listPath){const values=new Set(get(el.dataset.listPath)||[]);el.checked?values.add(el.dataset.listValue):values.delete(el.dataset.listValue);set(el.dataset.listPath,[...values]);markDirty();return;}
     if(el.dataset.path) {
       const path=el.dataset.path;
-      if(path.startsWith('artifactPanel.'))config.artifactInputSource='手动填写';
+      if(path.startsWith('artifactPanel.'))markArtifactManual();
       if(path!=='metricSettings.ownBuffMode'||el.value==='custom')customSelfFor(path);
       set(path,controlValue(el));
       if(el.value===''&&(path.includes('.params.')||path.startsWith('singleParams.')||path.includes('teamState.')))clear(path);
@@ -899,7 +902,7 @@
       case 'add-contributor':config.contributors.push({level:90,mastery:0,cpct:5,cdmg:50,bonus:0,baseBonus:0,flat:0,elevation:0});markDirty();render();break;
       case 'example-panel':try{config.panel=window.GResident.forward(config);markDirty();render();toast('已填入无副词条的示例面板，请按你的实际面板修改');}catch(e){error=e.message;render();}break;
       case 'artifact-edit':ocr.editTotals=true;render();break;
-      case 'artifact-example':config.artifactPanel=E.artifactMainStats(config.mains);config.artifactInputSource='手动填写';markDirty();render();toast('已填入五件主词条合计，请按实际副属性修改');break;
+      case 'artifact-example':config.artifactPanel=E.artifactMainStats(config.mains);markArtifactManual();markDirty();render();toast('已填入五件主词条合计，请按实际副属性修改');break;
       case 'export':download('原神词条配置-'+config.character+'.json',JSON.stringify({schema:'teyvat-stat-lab-v7',version:D.version,date:D.asOf,config},null,2));toast('配置已保存');break;
       case 'import':document.getElementById('config-file').click();break;
       case 'csv':{

@@ -208,30 +208,64 @@
     if(unresolved.length&&typeof console?.debug==='function')console.debug('[StatLab OCR] unconfirmed '+JSON.stringify(unresolved));
     return {character:config.character,pieces:pieces.map(p=>({slot:p.slot,main:p.rows[0],subs:p.rows.slice(1)})),detected:configuration(full.text,config),regions:layout.regions};
   }
-  const tierCache={};
-  function possibleCounts(key,value){
+  // Work in integer hundredths: the four tiers have this precision, and game
+  // display rounding must not depend on binary floating-point tie cases.
+  const tierCache=Object.create(null);
+  function tierSums(key){
     if(!tierCache[key]){
-      const tiers=g.GDATA.substatTiers[key],rows=[];let current=new Set([0]);
-      for(let n=1;n<=6;n++){const next=new Set();for(const v of current)for(const t of tiers)next.add(Math.round((v+t)*100)/100);rows.push([...next]);current=next;}tierCache[key]=rows;
+      const tiers=g.GDATA.substatTiers[key].map(t=>Math.round(t*100)),rows=[];let current=new Set([0]);
+      for(let n=1;n<=6;n++){const next=new Set();for(const v of current)for(const t of tiers)next.add(v+t);rows.push([...next]);current=next;}
+      tierCache[key]=rows;
     }
-    const flat=['hpPlus','atkPlus','defPlus','mastery'].includes(key);
-    return tierCache[key].flatMap((sums,i)=>sums.some(sum=>Math.abs(value-sum)<.0051||Math.abs(value-(flat?Math.round(sum):Math.round(sum*10)/10))<.0051)?[i+1]:[]);
+    return tierCache[key];
+  }
+  function rollMatcher(key,value){
+    const unit=['hpPlus','atkPlus','defPlus','mastery'].includes(key)?100:10,target=Number(value)*100;
+    // Accept both the rounded screenshot value and a manually supplied exact
+    // tier sum (also used by the existing OCR number-recovery checks).
+    return sum=>Math.abs(target-sum)<.51||Math.abs(target-Math.floor((sum+unit/2)/unit)*unit)<.51;
+  }
+  function possibleCounts(key,value){
+    const matches=rollMatcher(key,value);
+    return tierSums(key).flatMap((sums,i)=>sums.some(matches)?[i+1]:[]);
+  }
+  function possibleSums(key,value){return tierSums(key).map(sums=>sums.filter(rollMatcher(key,value)));}
+  function refinePiece(rows,choices){
+    const counts=choices.map(groups=>groups.flatMap((sums,i)=>sums.length?[i+1]:[]));
+    const advance=(a,b)=>new Set([...a].flatMap(n=>b.map(m=>n+m)).filter(n=>n<=9));
+    // A 5-star +20 piece has eight or nine rolls in total, including initial
+    // rolls. Do not assume that helper-app badge numbers are exact counts.
+    const before=[new Set([0])],after=Array(rows.length+1);after[rows.length]=new Set([0]);
+    for(let i=0;i<rows.length;i++)before.push(advance(before[i],counts[i]));
+    for(let i=rows.length-1;i>=0;i--)after[i]=advance(after[i+1],counts[i]);
+    const totals=[8,9].filter(n=>before[rows.length].has(n));if(!totals.length)return null;
+    const refined=rows.map((row,i)=>{
+      const viable=counts[i].filter(n=>[...before[i]].some(a=>totals.some(total=>after[i+1].has(total-a-n))));
+      const sums=viable.flatMap(n=>choices[i][n-1]),min=Math.min(...sums),max=Math.max(...sums);
+      // Midrange is the minimax estimate when the true tier sum is ambiguous.
+      return {key:row.key,displayed:Number(row.value),counts:viable,min:min/100,max:max/100,value:(min+max)/200,exact:min===max};
+    });
+    return {totals,rows:refined};
   }
   function validate(draft,config){
     const E=g.GEngine;if(draft.character!==config.character)throw Error('主角色已变化，请重新识别截图。');
     const mains={},stats=Object.fromEntries([...Object.keys(E.ROLLS),'dmg','phy','heal',...Object.keys(E.MAIN).filter(k=>k.startsWith('dmg_'))].map(k=>[k,0]));
+    const precision={method:'tier-midpoint-v1',exact:0,ambiguous:0},refinedPieces=[];
     if(draft.pieces.length!==5)throw Error('需要完整的五件圣遗物。');
     for(let i=0;i<5;i++){
       const p=draft.pieces[i],key=i===0?'hpPlus':i===1?'atkPlus':p.main.key,allowed=i===2?['atkPct','hpPct','defPct','mastery','recharge']:i===3?['atkPct','hpPct','defPct','mastery','dmg','phy',...Object.keys(E.MAIN).filter(k=>k.startsWith('dmg_'))]:i===4?['atkPct','hpPct','defPct','mastery','cpct','cdmg','heal']:[key];
       if(!allowed.includes(key))throw Error(p.slot+'的主属性需要核对。');
       stats[key]+=(i===0?4780:i===1?311:E.MAIN[key]);if(i>=2)mains[['sands','goblet','circlet'][i-2]]=key;
       const seen=new Set([key]);if(p.subs.length!==4)throw Error(p.slot+'需要四种副属性。');
-      let counts=new Set([0]);
-      for(const s of p.subs){const v=Number(s.value);if(!Object.hasOwn(E.ROLLS,s.key)||s.value===''||!Number.isFinite(v)||v<=0||v>Math.max(...g.GDATA.substatTiers[s.key])*6+.51)throw Error(p.slot+'有未识别或超出范围的副属性，请核对。');if(seen.has(s.key))throw Error(p.slot+'的主副属性或副属性之间有重复，请核对。');const options=possibleCounts(s.key,v);if(!options.length)throw Error(p.slot+'的'+E.LABELS[s.key]+'数值与五星强化档位不符，请重点核对小数点。');counts=new Set([...counts].flatMap(n=>options.map(m=>m+n)));seen.add(s.key);stats[s.key]+=v;}
-      if(!counts.has(8)&&!counts.has(9))throw Error(p.slot+'的四项副属性无法放进一件五星20级圣遗物，请核对识别结果。');
+      const choices=[];
+      for(const s of p.subs){const v=Number(s.value);if(!Object.hasOwn(E.ROLLS,s.key)||s.value===''||!Number.isFinite(v)||v<=0||v>Math.max(...g.GDATA.substatTiers[s.key])*6+.51)throw Error(p.slot+'有未识别或超出范围的副属性，请核对。');if(seen.has(s.key))throw Error(p.slot+'的主副属性或副属性之间有重复，请核对。');const options=possibleSums(s.key,v);if(!options.some(sums=>sums.length))throw Error(p.slot+'的'+E.LABELS[s.key]+'数值与五星强化档位不符，请重点核对小数点。');choices.push(options);seen.add(s.key);}
+      const refined=refinePiece(p.subs,choices);
+      if(!refined)throw Error(p.slot+'的四项副属性无法放进一件五星20级圣遗物，请核对识别结果。');
+      for(const row of refined.rows){stats[row.key]+=row.value;precision[row.exact?'exact':'ambiguous']++;}
+      refinedPieces.push({slot:p.slot,...refined});
     }
     for(const k of Object.keys(stats))stats[k]=Number(stats[k].toFixed(6));
-    return {mains,stats};
+    return {mains,stats,precision,refinedPieces};
   }
   function fitImageDimensions(width,height,limit=24000000){const scale=Math.min(1,Math.sqrt(limit/(width*height)));return {width:Math.max(1,Math.floor(width*scale)),height:Math.max(1,Math.floor(height*scale)),scaled:scale<1};}
   const models={chi_sim:{label:'中文',bytes:1718768},eng:{label:'数字',bytes:2952873}};
