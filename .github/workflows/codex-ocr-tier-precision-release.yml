@@ -1,0 +1,28 @@
+name: Verify Teyvat exact artifact import release
+on:
+  push:
+    branches: [codex-ocr-tier-precision-stage-20261210]
+    paths: ['.codex-release-mavuika-benchmarks/**', '.github/workflows/codex-ocr-tier-precision-release.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify and build clean release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=a4c9e76e91795c169a4408fb3f59fcdf4025d1ff
+          git merge-base --is-ancestor "$base" HEAD
+          python .codex-release-mavuika-benchmarks/rebuild.py
+          git rm --cached -r -- .codex-release-mavuika-benchmarks .github/workflows/codex-ocr-tier-precision-release.yml
+          git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$base" -m 'Reconstruct exact artifact roll values from screenshot imports')
+          git push origin "$commit:refs/heads/codex-ocr-tier-precision-20261210"
+          printf 'Verified release commit: %s\n' "$commit"
