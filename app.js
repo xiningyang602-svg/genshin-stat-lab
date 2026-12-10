@@ -117,10 +117,13 @@
     if(enabled)for(let i=0;i<3;i++){const t=config.teammates?.[i];if(!t?.character)continue;html+='<div class="contributor"><strong>'+esc(t.character)+'</strong>'+[['castE','战技效果生效'],['castQ','爆发效果生效'],['characterActive','额外角色条件成立'],['weaponActive','武器共享效果生效'],['setActive','套装共享效果生效']].map(([k,l])=>check(l,path+'.teammates.'+i+'.'+k)).join('')+'<div class="fields" style="margin-top:8px">'+window.GTeam.supportInputs(t).map(k=>field('此项队友'+({atk:'攻击',hp:'生命',def:'防御',mastery:'精通',cpct:'暴率 %'})[k],path+'.teammates.'+i+'.panel.'+k,'number',{placeholder:'留空沿用队友面板'})).join('')+'</div></div>';}
     return html;
   }
+  function characterPicker(labeled=false){
+    return '<div class="character-box">'+(labeled?'<label for="character-search">角色</label>':'')+'<div class="character-control"><input id="character-search" aria-label="搜索角色名称" aria-controls="character-results" value="'+esc(config.character)+'" autocomplete="off"><button type="button" id="character-list-toggle" class="character-toggle" data-action="toggle-character-list" aria-label="展开角色列表" aria-controls="character-results" aria-expanded="false" title="展开角色列表"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button><div id="character-results" class="character-results hidden" role="group" aria-label="角色列表"></div></div></div>';
+  }
   function characterCard() {
     const c=E.character(config.character);
     const levels=Object.keys(c.stats.details).filter(k=>['80','80+','90','100'].includes(k));
-    return card('角色与武器','<div class="character-box"><input id="character-search" aria-label="搜索角色名称" value="'+esc(config.character)+'" autocomplete="off"><span class="search-mark">⌕</span><div id="character-results" class="character-results hidden"></div></div>'+
+    return card('角色与武器',characterPicker()+
       (c.talentMale?'<div class="fields character-variant">'+field('旅行者','travelerGender','text',{wide:true,options:[['female','荧'],['male','空']]})+'</div>':'')+
       '<div class="fields">'+field('角色等级','level','text',{options:levels.map(k=>[k,k+'级'])})+field('命座','cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+'</div>'+
       '<div class="divider"></div><div class="fields">'+field('武器（90级）','weapon','text',{wide:true,options:Guides.weaponOptions(c.key,{custom:true})})+
@@ -615,7 +618,7 @@
     const c=E.character(config.character),s=comparisonSettings(),levels=Object.keys(c.stats.details).filter(k=>['80','80+','90','100'].includes(k));
     const setFields=field('圣遗物套装','setChoice','text',{wide:true,options:Guides.artifactOptions(c.key)})+(config.setChoice==='two'?['0','1'].map(i=>field('两件套 '+(Number(i)+1),'sets.'+i+'.name','text',{options:[['','请选择'],...D.artifacts.filter(a=>a.maxRarity===5).map(a=>[a.name,a.name])]})).join(''):'');
     const mainFields=Object.keys(mainOptions).map(slot=>field(({sands:'时之沙',goblet:'空之杯',circlet:'理之冠'})[slot],'weaponComparison.mains.'+slot,'text',{options:[['auto','自动寻优'],...mainOptions[slot].map(key=>[key,E.LABELS[key]])]})).join('');
-    return card('主C配置','<div class="comparison-main-top"><div class="character-box"><label for="character-search">角色</label><input id="character-search" aria-label="搜索角色名称" value="'+esc(config.character)+'" autocomplete="off"><div id="character-results" class="character-results hidden"></div></div>'+field('角色等级','level','text',{options:levels.map(k=>[k,k+'级'])})+field('命座','cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+'<div class="fields comparison-main-set">'+setFields+'</div></div>'+(c.talentMale?'<div class="fields">'+field('旅行者','travelerGender','text',{options:[['female','荧'],['male','空']]})+'</div>':'')+'<div class="comparison-main-bottom"><div>'+talentFields()+'</div><div class="fields three">'+mainFields+'</div></div>');
+    return card('主C配置','<div class="comparison-main-top">'+characterPicker(true)+field('角色等级','level','text',{options:levels.map(k=>[k,k+'级'])})+field('命座','cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+'<div class="fields comparison-main-set">'+setFields+'</div></div>'+(c.talentMale?'<div class="fields">'+field('旅行者','travelerGender','text',{options:[['female','荧'],['male','空']]})+'</div>':'')+'<div class="comparison-main-bottom"><div>'+talentFields()+'</div><div class="fields three">'+mainFields+'</div></div>');
   }
   function comparisonWeaponCard(){
     const s=comparisonSettings(),rows=s.rows.map((row,i)=>'<div class="comparison-weapon-choice"><div class="comparison-weapon-select"><input type="checkbox" aria-label="参与对比：'+esc(row.weapon||'武器'+(i+1))+'" data-path="weaponComparison.rows.'+i+'.enabled"'+(row.enabled?' checked':'')+'><select aria-label="对比武器 '+(i+1)+'" data-path="weaponComparison.rows.'+i+'.weapon">'+optionsHTML(Guides.weaponOptions(config.character),row.weapon)+'</select><button type="button" class="remove-btn" data-remove-weapon="'+i+'" aria-label="删除对比武器 '+(i+1)+'">×</button></div><div class="comparison-refine-line"><label for="compare-refine-'+i+'">精炼</label><select id="compare-refine-'+i+'" data-number="true" data-path="weaponComparison.rows.'+i+'.refine">'+[1,2,3,4,5].map(n=>option(n,'精炼'+n,row.refine)).join('')+'</select></div></div>').join('');
@@ -727,10 +730,22 @@
     config.metricSettings=M.settings({metricSettings:{artifactMode:old.metricSettings?.artifactMode||'full',weaponMode:old.metricSettings?.weaponMode||'full',stellarHits:old.metricSettings?.stellarHits??10}});goal='';
     config.mains={sands:'',goblet:'',circlet:''};config.weapon='';config.setChoice='none';results={optimize:{},marginal:{}};error='';dirty=true;save();render();
   }
-  function showSearch(query) {
-    const box=document.getElementById('character-results');const hits=D.characters.filter(c=>c.key.includes(query.trim())||c.name.includes(query.trim())).slice(0,25);
-    box.innerHTML=hits.length?hits.map(c=>'<button data-character="'+esc(c.key)+'"><span class="element '+c.element+'">'+E.ELEMENT[c.element]+'</span><span>'+esc(c.key)+'</span><small style="margin-left:auto">'+E.WEAPON[c.weapon]+'</small></button>').join(''):'<div class="card-body" style="padding-top:12px">未找到已实装角色</div>';box.classList.remove('hidden');
+  function setCharacterListOpen(open){
+    const box=document.getElementById('character-results'),toggle=document.getElementById('character-list-toggle');if(!box)return;
+    box.classList.toggle('hidden',!open);
+    box.closest('.card')?.classList.toggle('character-list-open',open);
+    if(toggle){const label=open?'收起角色列表':'展开角色列表';toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',label);toggle.setAttribute('title',label);}
   }
+  function closeCharacterList(){
+    const box=document.getElementById('character-results');if(!box||box.classList.contains('hidden'))return;
+    setCharacterListOpen(false);const input=document.getElementById('character-search');if(input)input.value=config.character;
+  }
+  function showSearch(query='') {
+    const box=document.getElementById('character-results');if(!box)return;const q=query.trim(),hits=D.characters.filter(c=>!q||c.key.includes(q)||c.name.includes(q));
+    box.innerHTML=hits.length?hits.map(c=>'<button type="button" data-character="'+esc(c.key)+'"'+(c.key===config.character?' class="character-current" aria-current="true"':'')+'><span class="element '+c.element+'">'+E.ELEMENT[c.element]+'</span><span>'+esc(c.key)+'</span><small style="margin-left:auto">'+E.WEAPON[c.weapon]+'</small></button>').join(''):'<div class="card-body" style="padding-top:12px">未找到已实装角色</div>';
+    box.scrollTop=0;setCharacterListOpen(true);
+  }
+  function toggleCharacterList(){const box=document.getElementById('character-results');if(box?.classList.contains('hidden'))showSearch('');else closeCharacterList();}
   function toast(s){document.querySelector('.save-toast')?.remove();const el=document.createElement('div');el.className='save-toast';el.textContent=s;document.body.appendChild(el);setTimeout(()=>el.remove(),2300);}
   function download(name,text,type='application/json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);}
   function validate({comparison=false}={}) {
@@ -873,7 +888,7 @@
       }
       return;
     }
-    if(button.dataset.character){selectCharacter(button.dataset.character);return;}
+    if(button.dataset.character){if(button.dataset.character===config.character){closeCharacterList();document.getElementById('character-search')?.focus();}else selectCharacter(button.dataset.character);return;}
     if(button.dataset.tab){tab=button.dataset.tab;dirty=resultSnapshots[tab]?resultSnapshots[tab]!==JSON.stringify(config):dirty;error='';render();return;}
     if(button.dataset.goal){goal=button.dataset.goal;render();return;}
 
@@ -881,6 +896,7 @@
     if(button.dataset.removeBuff!==undefined){config.teamRows.splice(Number(button.dataset.removeBuff),1);markDirty();render();return;}
     if(button.dataset.removeContributor!==undefined){config.contributors.splice(Number(button.dataset.removeContributor),1);markDirty();render();return;}
     switch(button.dataset.action) {
+      case 'toggle-character-list':toggleCharacterList();break;
       case 'ocr-upload':document.getElementById('artifact-image').click();break;
       case 'ocr-cancel':ocr.controller?.abort();break;
       case 'ocr-dismiss':ocr.draft=null;ocr.error='';ocr.confirmed=false;error='';render();break;
@@ -932,7 +948,13 @@
       }
     }
   });
-  document.addEventListener('click',event=>{if(!event.target.closest('.character-box'))document.getElementById('character-results')?.classList.add('hidden');});
+  root.addEventListener('keydown',event=>{
+    const target=event.target,box=document.getElementById('character-results');if(!box||!target.closest('.character-box'))return;
+    if(event.key==='Escape'&&!box.classList.contains('hidden')){event.preventDefault();closeCharacterList();document.getElementById('character-list-toggle')?.focus();}
+    else if(event.key==='ArrowDown'&&target.id==='character-search'){event.preventDefault();if(box.classList.contains('hidden'))showSearch(target.value===config.character?'':target.value);box.querySelector('button')?.focus();}
+    else if((event.key==='ArrowDown'||event.key==='ArrowUp')&&target.dataset.character){event.preventDefault();const sibling=event.key==='ArrowDown'?target.nextElementSibling:target.previousElementSibling;if(sibling?.dataset.character)sibling.focus();else if(event.key==='ArrowUp')document.getElementById('character-search')?.focus();}
+  });
+  document.addEventListener('click',event=>{if(!event.target.closest('.character-box'))closeCharacterList();});
   sync();render();
   window.StatLab={getConfig:()=>copy(config),getResults:()=>copy(results),calculate,selectCharacter,engine:E};
 })();

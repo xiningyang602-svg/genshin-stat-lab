@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "b217d35f1b8f4ab4fa8abf7cade3a23af0f2ff00",
+  "sourceCommit": "6defb7867e94bad3812b0736407fb0d99bf0c576",
   "files": [
     {
       "path": "app.js",
-      "bytes": 130937,
-      "sha256": "6a730201cd09eab5fafb9dba1ce92679c7ac33bb57fe135e5fe362e35c0efb32"
+      "bytes": 133340,
+      "sha256": "e7e58c05f4a825fa3340c7241056fe3de95cc4ac7485c6d48e1d0d9cd65919e9"
     },
     {
       "path": "appearance.css",
@@ -38,8 +38,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 2210,
-      "sha256": "1d2f4c5da8155f6c5a64ba0e5a39f282c78d55a19b0f404468a80f42fa208af4"
+      "bytes": 2213,
+      "sha256": "24a4ffb17225a7ba407056d24512fe5bfa7dc39d87f925f7dfcb68f3fe7fe326"
     },
     {
       "path": "mechanisms.js",
@@ -83,8 +83,8 @@
     },
     {
       "path": "style.css",
-      "bytes": 25040,
-      "sha256": "179535eba175311b14e38808c8d77f46a50fd9354e871b6502cdda8fe769563a"
+      "bytes": 26191,
+      "sha256": "9f15d3cef7c8276755d7ecda75068f22c1ca3e0bd280d2cdb0b6f50edb803e80"
     },
     {
       "path": "substat-score.js",
@@ -108,8 +108,8 @@
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 14919097,
-      "sha256": "2ed1e38089fe5d17461a0eb007a6962154c31f241b756d6198653ebf4319d583"
+      "bytes": 14919925,
+      "sha256": "19658f4246feff004af46a72369e41c2c636d56afb71db36b79df54849110a35"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -118,8 +118,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 33257,
-      "sha256": "13591c38cb307962f18fe5d8cd2efbe4ce5fcd2174e9d67c9745b60a6546da26"
+      "bytes": 33350,
+      "sha256": "84dd547671ee0fff35d1a879f8410b0fc2b722904ff160bcf3d55d3d7cfdb080"
     },
     {
       "path": "v72.js",
@@ -208,8 +208,8 @@
     },
     {
       "path": "weapon-comparison.css",
-      "bytes": 8570,
-      "sha256": "0543547559f5709a5aa085f8452e115a04eb743ea640f8b2e8331408b076fb64"
+      "bytes": 8580,
+      "sha256": "79dd2901ff2c6da9edf1a0ed917cbe15d43d0e5ff5bd37140c65063f4f641dc9"
     },
     {
       "path": "weapon-comparison.js",

@@ -11,7 +11,7 @@
 .comparison-page .field label,.comparison-main-top .character-box > label { font-size:14px;color:var(--label); }
 .comparison-main-top { display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.65fr) minmax(0,.65fr) minmax(0,1.5fr);gap:16px;align-items:start; }
 .comparison-main-top .character-box { margin:0;display:grid;gap:6px; }
-.comparison-main-top .character-box input { padding:10px 12px;min-height:44px;font-size:16px; }
+.comparison-main-top .character-box input { padding:10px 54px 10px 12px;min-height:44px;font-size:16px; }
 .comparison-main-top .character-results { z-index:10; }
 .comparison-main-top .fields { gap:12px; }
 .comparison-main-bottom { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:22px;margin-top:18px;padding-top:17px;border-top:1px solid var(--rule); }
