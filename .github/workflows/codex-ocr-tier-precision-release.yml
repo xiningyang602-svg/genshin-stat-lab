@@ -2,7 +2,7 @@ name: Verify Teyvat exact artifact import release
 on:
   push:
     branches: [codex-ocr-tier-precision-stage-20261210]
-    paths: ['.codex-release-mavuika-benchmarks/**', '.github/workflows/codex-ocr-tier-precision-release.yml']
+    paths: ['.codex-release-ocr-tier-precision/**', '.github/workflows/codex-ocr-tier-precision-release.yml']
 permissions:
   contents: write
 jobs:
@@ -18,8 +18,8 @@ jobs:
           set -euo pipefail
           base=a4c9e76e91795c169a4408fb3f59fcdf4025d1ff
           git merge-base --is-ancestor "$base" HEAD
-          python .codex-release-mavuika-benchmarks/rebuild.py
-          git rm --cached -r -- .codex-release-mavuika-benchmarks .github/workflows/codex-ocr-tier-precision-release.yml
+          python .codex-release-ocr-tier-precision/rebuild.py
+          git rm --cached -r -- .codex-release-ocr-tier-precision .github/workflows/codex-ocr-tier-precision-release.yml
           git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
           git -c core.whitespace=cr-at-eol diff --cached --check
           tree=$(git write-tree)
