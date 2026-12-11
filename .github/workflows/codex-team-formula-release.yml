@@ -1,0 +1,28 @@
+name: Verify Teyvat team formula release
+on:
+  push:
+    branches: [codex-team-formula-stage-20261211]
+    paths: ['.codex-release-team-formula/**', '.github/workflows/codex-team-formula-release.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify and build clean release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=a288c4536a2d8ecad2ae7d601a66ee3f11302e73
+          git merge-base --is-ancestor "$base" HEAD
+          python .codex-release-team-formula/rebuild.py
+          git rm --cached -r -- .codex-release-team-formula .github/workflows/codex-team-formula-release.yml
+          git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$base" -m 'Show source-colored single-hit team formulas')
+          git push origin "$commit:refs/heads/codex-team-formula-20261211"
+          printf 'Verified release commit: %s\n' "$commit"
