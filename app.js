@@ -405,6 +405,7 @@
     return html;
   }
   function resultSummary(result,mains){
+    const formula=window.GDamageFormula?.render(result)||'',extra=result.axis?axisBreakdown(result):skirkResultState(result);
     return `<section class="card result-card team">
       <h3>组队伤害</h3>
       <p class="team-metric-title">${esc(activeMetric()?.title||'所选伤害指标')}</p>
@@ -412,7 +413,7 @@
         <div><dt>期望伤害</dt><dd class="damage-big num">${fmt(result.total)}</dd></div>
         <div><dt>全暴击伤害</dt><dd class="team-critical-damage num">${fmt(result.critical)}</dd></div>
       </dl>
-      ${result.axis?axisBreakdown(result):skirkResultState(result)}${critPanel(result)}
+      ${formula?formula+extra:extra+critPanel(result)}
       <div class="result-bottom">沙 ${esc(E.LABELS[mains?.sands])} / 杯 ${esc(E.LABELS[mains?.goblet])} / 冠 ${esc(E.LABELS[mains?.circlet])}</div>
     </section>`;
   }

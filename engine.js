@@ -421,23 +421,34 @@
     if(scope==='solo' && c.key==='娜维娅' && /队伍中存在/.test(b.title||''))return false;
     return true;
   }
-  function createAttr(config,c,w,rolls={},panel=null,mains=config.mains) {
+  // The formula UI reads an exact, trace-only ledger.  Do not use this ledger
+  // as input to the damage calculation or reconstruct buffs from their labels.
+  function formulaSource(list,key,value,owner,source,category='角色',more={}){
+    if(list&&Number.isFinite(Number(value))&&Number(value)!==0)list.push({key,value:Number(value),owner,source,category,...more});
+  }
+  function formulaStatParts(attr){return Object.fromEntries(PART_KEYS.map(key=>{const s=attr[key];return [key,{base:s.base,pct:s.pct,plus:s.plus,value:calc(s)}];}));}
+  function actualFormulaKey(key,element,team=false){return key==='nativeDmg'?'dmg_'+element:team&&key==='dmg'?'allDmg':key;}
+  function createAttr(config,c,w,rolls={},panel=null,mains=config.mains,ledger=null) {
     const base=getStats(c,config.level||90),attr={};
     for(const k of PART_KEYS)attr[k]=new Stat(k==='shield'?100:0);
     attr.atk.base=base.atkBase+w.base;attr.hp.base=base.hpBase;attr.def.base=base.defBase;
     attr.cpct.base=5;attr.cdmg.base=50;attr.recharge.base=100;
+    const record=(key,value,source,category)=>formulaSource(ledger,key,value,c.key,source,category);
+    const initialAdd=(key,value,source,category)=>{add(attr,key,value);record(key,value,source,category);};
+    record('atkBase',base.atkBase,'角色白值','基础');record('atkBase',w.base,w.name+'白值','武器');record('hpBase',base.hpBase,'角色白值','基础');record('defBase',base.defBase,'角色白值','基础');
     if(panel&&panel.mode!=='artifacts') {
-      for(const k of ['atk','hp','def'])attr[k].plus=num(panel[k])-attr[k].base;
-      for(const k of ['mastery','cpct','cdmg','recharge','dmg','phy','heal'])attr[k].base=num(panel[k],k==='recharge'?100:0);
+      for(const k of ['atk','hp','def']){attr[k].plus=num(panel[k])-attr[k].base;record(k+'Plus',attr[k].plus,'输入面板差值','输入');}
+      for(const k of ['mastery','cpct','cdmg','recharge','dmg','phy','heal']){attr[k].base=num(panel[k],k==='recharge'?100:0);record(k+'Base',attr[k].base,'输入面板','输入');}
     } else {
-      for(const [k,v] of Object.entries(base))if(!k.endsWith('Base'))add(attr,k,v);
-      if(w.bonusKey && w.bonusKey!=='none')add(attr,w.bonusKey,w.bonus);
-      if(panel?.mode==='artifacts')for(const [key,value]of Object.entries(panel.stats||{}))add(attr,key,num(value));
-      else {add(attr,'hpPlus',4780);add(attr,'atkPlus',311);for(const key of Object.values(mains||{}))if(MAIN[key])add(attr,key,MAIN[key]);}
+      record('cpctBase',5,'角色基础','基础');record('cdmgBase',50,'角色基础','基础');record('rechargeBase',100,'角色基础','基础');
+      for(const [k,v] of Object.entries(base))if(!k.endsWith('Base'))initialAdd(k,v,'角色突破','基础');
+      if(w.bonusKey && w.bonusKey!=='none')initialAdd(w.bonusKey,w.bonus,w.name+'副属性','武器');
+      if(panel?.mode==='artifacts')for(const [key,value]of Object.entries(panel.stats||{}))initialAdd(key,num(value),panel.residentAnchor?'常驻面板反推的装备属性':'圣遗物主副词条','圣遗物');
+      else {initialAdd('hpPlus',4780,'生之花主属性','圣遗物');initialAdd('atkPlus',311,'死之羽主属性','圣遗物');for(const key of Object.values(mains||{}))if(MAIN[key])initialAdd(key,MAIN[key],'圣遗物主属性','圣遗物');}
     }
     const unit=config._rollUnits||rollUnits(config);
-    if(!panel)add(attr,'recharge',num(config.reservedRechargeRolls?.[config._scope||'solo'])*unit.recharge);
-    for(const [key,count] of Object.entries(rolls))add(attr,key,num(count)*unit[key]);
+    if(!panel)initialAdd('recharge',num(config.reservedRechargeRolls?.[config._scope||'solo'])*unit.recharge,'保留充能词条','圣遗物');
+    for(const [key,count] of Object.entries(rolls))initialAdd(key,num(count)*unit[key],'分配副词条','圣遗物');
     attr.staticAttr={atk:{pct:attr.atk.pct},hp:{pct:attr.hp.pct},def:{pct:attr.def.pct},dmg:{plus:calc(attr.dmg)}};
     for(const k of SKILLS)attr[k]={pct:0,multi:0,plus:0,dmg:0,cpct:0,cdmg:0,def:0,ignore:0,elevated:0};
     attr.enemy={def:0,ignore:0};
@@ -515,14 +526,23 @@
       for(const {item,detail,params,rowConfig,rowBuffs} of rows) {
         for(const source of item.resourceReset||[])delete usedFlat[source];
         if(detail.cons && num(config.cons)<detail.cons)throw new Error('「'+detail.title+'」至少需要C'+detail.cons+'，请检查所选技能与命座。');
-        const attr=createAttr(config,c,w,rolls,panel,mains),artifactCritBonuses=[],teamApplications=[];
+        // Multi-step/rotation metrics keep the existing damage trace, but do
+        // not construct a redundant source-coloured single-hit view.
+        const collectFormula=trace&&!axis&&rows.length===1&&num(item.count)===1;
+        const formulaSources=collectFormula?[]:null,attr=createAttr(config,c,w,rolls,panel,mains,formulaSources),artifactCritBonuses=[],teamApplications=[];
         const rowTalent=c.key==='洛恩'&&params.lohenHighSpirits?talentFor(c,{...config,extraTalent:{...config.extraTalent,e:num(config.extraTalent?.e)+1}}):talent;
         const ds={characterName:c.key,level:num(String(config.level||90).replace('+',''),90),cons:num(config.cons),talent:rowTalent,weapon:w,attr,calc,params,refine:(w.refine||1)-1,
           element:ELEMENT[c.element],weaponTypeName:WEAPON[c.weapon],currentTalent:detail.talent||'',artis:{},trees:{},mastery:item.reaction};
-        for(const [key,value] of Object.entries(scope==='team'?rowConfig.team||{}:{}))if(!key.startsWith('res_'))add(attr,key==='dmg'?'allDmg':key,value);
+        for(const [key,value] of Object.entries(scope==='team'?rowConfig.team||{}:{})){
+          const actual=actualFormulaKey(key,c.element,true);
+          if(!key.startsWith('res_'))add(attr,key==='dmg'?'allDmg':key,value);
+          if(collectFormula){let recorded=0;for(const e of rowConfig.teamEffects||[])if(e.status==='applied'&&!e.type&&e.key===key&&Number.isFinite(e.value)){
+            recorded+=e.value;formulaSource(formulaSources,actual,e.value,e.owner,e.source,e.category,{id:e.id});
+          }if(Math.abs(num(value)-recorded)>1e-8)formulaSource(formulaSources,actual,num(value)-recorded,'共鸣与队伍','队伍实际合计补值','队伍');}
+        }
         if(scope==='team'&&rowConfig.supportPanelMode==='base')for(const e of rowConfig.teamEffects||[])if(e.status==='applied'&&e.key==='atkPlus'&&!['direct','columbinaC2'].includes(global.GSupportPanels.policy(e)))attr.borrowedAtk=(attr.borrowedAtk||0)+e.value;
-        if(c.key==='纳西妲'&&config.cons>=2&&params.nahidaMarked){add(attr,'lunarBloomCpct',10);add(attr,'lunarBloomCdmg',20);}
-        if(scope==='solo')for(const [key,value]of Object.entries(rowConfig.soloArea||{}))add(attr,key,value);
+        if(c.key==='纳西妲'&&config.cons>=2&&params.nahidaMarked){add(attr,'lunarBloomCpct',10);add(attr,'lunarBloomCdmg',20);formulaSource(formulaSources,'lunarBloomCpct',10,c.key,'纳西妲C2','角色');formulaSource(formulaSources,'lunarBloomCdmg',20,c.key,'纳西妲C2','角色');}
+        if(scope==='solo')for(const [key,value]of Object.entries(rowConfig.soloArea||{})){add(attr,key,value);formulaSource(formulaSources,actualFormulaKey(key,c.element),value,'共鸣与队伍','反应场景','队伍');}
         for(const b of rowBuffs) {
           if(panel&&panel.mode!=='artifacts'&&(b.isStatic||b.staticSet))continue;
           if(panel&&panel.mode!=='artifacts'&&c.key==='珊瑚宫心海'&&/暴击率降低100/.test(b.title||''))continue;
@@ -548,10 +568,19 @@
               b.id.includes('深林的记忆')&&key==='res_dendro'&&groups.includes('deepwood')||
               b.id.includes('烬城勇者绘卷')&&groups.includes('scroll-'+key.replace('dmg_',''))||
               b.id.includes('天之美赐')&&key==='nativeDmg'&&groups.includes('celestial-'+c.element)));
-            if(!duplicate){const amount=typeof value==='function'?value(conversionDs):value;add(attr,key,amount);if(b.staticSet&&key==='dmg')attr.staticAttr.dmg.plus+=num(amount);if(num(amount)!==0)appliedParts.push((LABELS[key]||key)+' '+Number(num(amount).toFixed(4)));
+            if(!duplicate){const inputs=collectFormula&&typeof value==='function'?{}:null;
+              const observed=inputs?{...conversionDs,attr:new Proxy(conversionDs.attr,{get(target,key){const v=target[key];if(PART_KEYS.includes(key)&&v instanceof Stat)inputs[key]=calc(v);return v;}})}:conversionDs;
+              const amount=typeof value==='function'?value(observed):value;add(attr,key,amount);if(b.staticSet&&key==='dmg')attr.staticAttr.dmg.plus+=num(amount);if(num(amount)!==0)appliedParts.push((LABELS[key]||key)+' '+Number(num(amount).toFixed(4)));
               if(typeof value==='function'&&(key==='atkPlus'&&(b.id?.startsWith('weapon:')&&['护摩之杖','磐岩结绿','赤沙之杖','玛海菈的水色','流浪的晚星'].includes(w.name)||b.id?.startsWith('self:')&&['胡桃','诺艾尔','荒泷一斗'].includes(c.key))||key==='mastery'&&b.id?.startsWith('weapon:')&&w.name==='圣显之钥')){attr.moonExcluded??={};const k=key==='atkPlus'?'atk':'mastery';attr.moonExcluded[k]=num(attr.moonExcluded[k])+num(amount);}
               if(trace&&!b.staticSet&&b.id?.startsWith('set:')&&/^(cpct|cdmg|.+Cpct|.+Cdmg)$/.test(key)&&num(amount)!==0)artifactCritBonuses.push({source:b.id.split(':')[1],key,value:num(amount)});
-              if(trace&&scope==='team'&&b.auditId&&num(amount)!==0)teamApplications.push({id:b.auditId,owner:b.owner,source:b.sourceFor?b.sourceFor(ds):b.title,category:b.category||'角色',key,value:num(amount),type:'dynamic'});
+              if(trace&&num(amount)!==0&&(collectFormula||scope==='team'&&b.auditId)){
+                const weapon=b.id?.startsWith('weapon:'),set=b.id?.startsWith('set:'),teamBuff=scope==='team'&&b.auditId;
+                const title=teamBuff?(b.sourceFor?b.sourceFor(ds):b.title):(typeof b.title==='string'?b.title:undefined);
+                const category=teamBuff?(b.category||'角色'):weapon?'武器':set?'圣遗物':'角色';
+                const source=teamBuff?title:weapon?w.name+'被动':set?b.id.split(':')[1]+' '+b.id.split(':')[2]+'件':title||c.key+'天赋';
+                formulaSource(formulaSources,actualFormulaKey(key,c.element),amount,teamBuff?b.owner:c.key,source,category,{id:b.auditId||b.id,description:typeof title==='string'?title:undefined,...(inputs&&Object.keys(inputs).length?{inputs}:{})});
+                if(teamBuff)teamApplications.push({id:b.auditId,owner:b.owner,source:title,category,key,value:num(amount),type:'dynamic'});
+              }
             }
           }
           if(trace&&appliedParts.length)activeBuffs.add((typeof b.title==='function'?b.title(ds):b.title)+' · 实际 '+appliedParts.join('，'));
@@ -564,13 +593,14 @@
         if(w.name==='裁叶萃光'&&params.foliarActive&&!config.disabledBuffs?.includes('weapon:1'))flats.push({source:'裁叶萃光',id:'裁叶萃光',skills:['a','e'],value:Math.max(0,calc(attr.mastery))*step(120)[w.refine-1]/100,quota:params.foliarResources});
         if(config.sets?.some(s=>s.name==='昔时之歌'&&s.count>=4)&&params.songActive&&!params.off_field&&!config.disabledBuffs?.some(id=>id.startsWith('set:昔时之歌:4:')))flats.push({source:'昔时之歌',id:'昔时之歌',skills:['a','a2','a3','e','q'],value:params.songHealing*.08,quota:params.songResources});
         const forced=item.reaction&& !['native','none'].includes(item.reaction);
-        const dmg=getDmgFn(attr,ds,rowConfig,scope,item,calls,trace||flats.length>0||forced,usedFlat);
+        const dmg=getDmgFn(attr,ds,rowConfig,scope,item,calls,trace||flats.length>0||forced,usedFlat,collectFormula);
         if(detail.teamOnly&&scope==='solo')continue;
         if(detail.projection){const pr=rowConfig.teamProjections?.find(p=>p.id===detail.projection);if(!pr)throw new Error('尼可投影需要相应命座/爆发生效状态。');if(!rowConfig.conditions.onField)throw new Error('投影由前台角色造成，请核对主角色在场状态。');if(!pr.timingVerified)throw new Error('请在尼可队友选项中核对投影次数与全队触发间隔。');usedFlat[pr.id]=(usedFlat[pr.id]||0)+num(item.count);if(usedFlat[pr.id]>pr.quota)throw new Error('尼可Q投影总次数超过所填Q施放次数的四次上限。');}
         const result=detail.dmg(ds,dmg);
         if(!result||!Number.isFinite(result.avg)||result.avg<0)throw new Error(c.key+'「'+detail.title+'」没有返回有效伤害；请检查技能参数。');
         if(result.kind==='heal'||result.kind==='shield'||typeof result.avg!=='number')throw new Error('治疗或护盾不能作为伤害优化目标。');
         if(forced&&!calls.some(c=>c.forcedApplied))throw new Error('「'+detail.title+'」的实际伤害元素不能触发所选反应，或单人异元素附着尚未开启。混合技能只对可反应的分项应用增幅。');
+        const formulaCombination=collectFormula&&calls.length===1?traceSkillCombination(detail,ds,item,axis,calls,result):null;
         for(const f of flats) {
           if(axis&&f.interval&&item.axisFrame-(flatFrames.get(f.source)??-Infinity)<Math.round(f.interval*60))continue;
           const eligible=calls.map((call,i)=>({call,i})).filter(({call})=>{
@@ -599,7 +629,7 @@
             counts=calls.map(()=>0);counts[eligible[0].i]=n;
           }
           let consumed=0;
-          for(const {call,i}of eligible){const n=num(counts[i]);if(n<0)throw new Error('附加伤害生效次数不得为负。');consumed+=n;result.avg+=f.value*n*call.flatFactor;result.dmg=(result.dmg??result.avg)+f.value*n*call.flatCritFactor;call.avg+=f.value*n*call.flatFactor;call.hit+=f.value*n*call.flatCritFactor;call.flatBaseAdded=(call.flatBaseAdded||0)+f.value*n;if(f.auditId&&n>0){call.teamFlatApplications??=[];call.teamFlatApplications.push({id:f.auditId,owner:f.owner,source:f.source,category:f.category||'角色',key:'flat',value:f.value,count:n*num(item.count),appliedBase:f.value*n,quota:f.quota,type:'flat'});}}
+          for(const {call,i}of eligible){const n=num(counts[i]);if(n<0)throw new Error('附加伤害生效次数不得为负。');consumed+=n;const addedBase=f.value*n,addedExpected=addedBase*call.flatFactor,addedCritical=addedBase*call.flatCritFactor,criticalBefore=result.dmg??result.avg;result.avg+=addedExpected;result.dmg=(result.dmg??result.avg)+addedCritical;call.avg+=addedExpected;call.hit+=addedCritical;call.flatBaseAdded=(call.flatBaseAdded||0)+addedBase;if(trace&&n&&call.formula){call.formula.flats.push({owner:f.owner||c.key,source:f.source,category:f.category||'角色',base:addedBase,count:n,quota:f.quota,expected:addedExpected,critical:addedCritical,criticalSettlement:result.dmg-criticalBefore});}if(f.auditId&&n>0){call.teamFlatApplications??=[];call.teamFlatApplications.push({id:f.auditId,owner:f.owner,source:f.source,category:f.category||'角色',key:'flat',value:f.value,count:n*num(item.count),appliedBase:f.value*n,quota:f.quota,type:'flat'});}}
           if(f.freeNormal)consumed=eligible.reduce((sum,{call,i})=>sum+(call.tags.some(t=>['a','a2'].includes(t))?0:num(counts[i])),0);
           if(f.preconsumed&&consumed>1+1e-8)throw new Error(f.source+' 本次攻击最多受益一次，不能超过本次已消耗资源。');
           usedFlat[f.source]=(usedFlat[f.source]||0)+(f.preconsumed?0:consumed*num(item.count));
@@ -609,14 +639,14 @@
         }
         for(const call of calls)for(const use of call.indirectFlatUsage||[]){usedFlat[use.source]=(usedFlat[use.source]||0)+use.count*num(item.count);if(usedFlat[use.source]>use.quota+1e-8)throw new Error(use.source+' 间接/直接平铺合计超过资源上限 '+use.quota+' 次。');}
         const count=num(item.count);total+=result.avg*count;critical+=(result.dmg??result.avg)*count;
-        if(trace)details.push({title:axis?item.axisStep+' · '+item.axisName:detail.title,frame:item.axisFrame,axisStep:item.axisStep,count,avg:result.avg,total:result.avg*count,critical:(result.dmg??result.avg)*count,calls,params,talentLevels:rowTalent.talentLevel,panel:panelValues(attr),artifactCritBonuses,team:scope==='team'?rowConfig.autoTeam:{},teamEffects:scope==='team'?[...(rowConfig.teamEffects||[]).filter(e=>e.status!=='expired'&&(!e.type||e.type==='talent'||e.type==='condition')),...teamApplications,...calls.flatMap(c=>[...(c.teamFlatApplications||[]),...(c.teamReactionApplications||[])])]:[],supportSnapshots:scope==='team'?rowConfig.supportSnapshots||[]:[],source:detail.dmg.toString()});
+        if(trace)details.push({title:axis?item.axisStep+' · '+item.axisName:detail.title,frame:item.axisFrame,axisStep:item.axisStep,count,avg:result.avg,total:result.avg*count,critical:(result.dmg??result.avg)*count,calls,params,talentLevels:rowTalent.talentLevel,panel:panelValues(attr),artifactCritBonuses,...(formulaCombination?{formulaSources,formulaStats:formulaStatParts(attr),formulaCombination}:{}),team:scope==='team'?rowConfig.autoTeam:{},teamEffects:scope==='team'?[...(rowConfig.teamEffects||[]).filter(e=>e.status!=='expired'&&(!e.type||e.type==='talent'||e.type==='condition')),...teamApplications,...calls.flatMap(c=>[...(c.teamFlatApplications||[]),...(c.teamReactionApplications||[])])]:[],supportSnapshots:scope==='team'?rowConfig.supportSnapshots||[]:[],source:detail.dmg.toString()});
       }
       if(total<=0)throw new Error('当前命座或条件下，该输出循环没有可计算的伤害。');
       if(!trace)return total;
       const reference=outOfCombatPanel(config,rolls,panel,mains);
       const timedKey=w.name==='苍耀'&&c.key==='丝柯克'?'azureSkillActive':w.name==='焚曜千阳'&&c.key==='玛薇卡'?'mavuikaTimedWeaponActive':null;
       const showWeapon=timedKey&&!config.disabledBuffs?.includes('weapon:0');
-      return {total,critical,details,buffs:[...activeBuffs],panel:panelValues(lastAttr),referenceCrit:{cpct:reference.cpct,cdmg:reference.cdmg},scope,...(axis?{axis:{...axis,...(showWeapon?{timedWeapon:{name:w.name,key:timedKey}}:{})}}:{})};
+      return {total,critical,details,buffs:[...activeBuffs],panel:panelValues(lastAttr),referenceCrit:{cpct:reference.cpct,cdmg:reference.cdmg},formulaContext:{primary:c.key,teammates:(scope==='team'?config.teammates||[]:[]).map(t=>t.character).filter(Boolean),metricId:config._metric?.id,metricTitle:config._metric?.title},scope,...(axis?{axis:{...axis,...(showWeapon?{timedWeapon:{name:w.name,key:timedKey}}:{})}}:{})};
     }
     return {evaluate,character:c,weapon:w,mains,scope,config,disabled};
   }
@@ -628,6 +658,10 @@
     if(scope==='team')r-=num(config.team?.['res_'+element]);
     if(element===(config.conditions?.swirlElement||'pyro'))r-=attr.fykx||0;
     return resistance(r/100);
+  }
+  function formulaResistance(element,attr,config,scope){
+    const base=num(config.enemy?.resistances?.[element],num(config.enemy?.resistance,10)),all=attr.kx||0,own=num(attr['res_'+element]),team=scope==='team'?num(config.team?.['res_'+element]):0,swirl=element===(config.conditions?.swirlElement||'pyro')?attr.fykx||0:0;
+    return {base,all,own,team,swirl,effective:base-all-own-team-swirl};
   }
   function levelMultiplier(level) {return DATA.levels[level]*4;}
   function crit(cr,cd,can=true) {return can?1+clamp(cr/100,0,1)*Math.max(0,cd/100):1;}
@@ -643,18 +677,81 @@
   function specialUncrit(rx,base,em,bonus,bbase,flat,res,elevation,params,indirect=false) {
     return (specialFactor(rx,params,indirect)*base*(1+bbase/100)*(1+6*em/(2000+em)+bonus/100)+flat)*res*(1+elevation/100);
   }
-  function indirectExpected(people,ownerOnly=false) {
+  function indirectExpected(people,ownerOnly=false,scenarios=null) {
     if(!people.length)return 0;
     let expected=0;const weights=[0.6,0.3,0.05,0.05];
     for(let mask=0;mask<(1<<people.length);mask++) {
       let probability=1;
       const values=people.map((p,i)=>{const hit=!!(mask&(1<<i)),cr=clamp(p.cr/100,0,1);probability*=hit?cr:1-cr;return {value:p.base*(hit?1+p.cd/100:1),i};});
       values.sort((a,b)=>b.value-a.value||a.i-b.i);
-      expected+=probability*values.reduce((sum,p,i)=>sum+(!ownerOnly||p.i===0?p.value*weights[i]:0),0);
+      const weighted=values.reduce((sum,p,i)=>sum+(!ownerOnly||p.i===0?p.value*weights[i]:0),0);
+      expected+=probability*weighted;
+      if(scenarios&&probability>0)scenarios.push({probability,weighted,mask,ranking:values.map((p,i)=>({person:p.i,value:p.value,weight:weights[i],included:!ownerOnly||p.i===0}))});
     }
     return expected;
   }
-  function getDmgFn(attr,ds,config,scope,item,calls,trace,reactionUsage={}) {
+  // Character callbacks may combine the returned hits (including different
+  // multiplicities for avg and dmg). Replay with basis values, rather than infer
+  // counts from the rounded result or assume that each function call occurs once.
+  const formulaNear=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(a),Math.abs(b));
+  function formulaClone(value){if(value instanceof Stat){const s=new Stat(value.base,value.plus,value.pct);s.inc=value.inc;return s;}if(Array.isArray(value))return value.map(formulaClone);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,k==='weapon'?v:formulaClone(v)]));return value;}
+  function probeSkillFormula(detail,ds,item,axis,calls,seed,statValues={}){
+    const attr=formulaClone(ds.attr),reads=new Set(),talentReads=new Map(),inputs=[];let hitIndex=0;
+    for(const [key,value]of Object.entries(statValues))if(attr[key] instanceof Stat)attr[key].plus+=value-calc(attr[key]);
+    const talent=formulaClone(ds.talent);
+    for(const category of ['a','e','q'])if(talent[category])talent[category]=new Proxy(talent[category],{get(target,key){const value=target[key];if(typeof key==='string'&&Number.isFinite(value)){const list=target[key+'2'];if(Array.isArray(list)&&list.length>=2&&list.every(Number.isFinite)){
+      const grouped=formulaNear(value,list.reduce((a,b)=>a+b,0))||list.length===2&&Number.isInteger(list[1])&&list[1]>1&&formulaNear(value,list[0]*list[1]);if(grouped)talentReads.set(category+':'+key,{category,key,value,parts:list});
+    }}return value;}});
+    const sampled={...ds,attr:new Proxy(attr,{get(target,key){if(PART_KEYS.includes(key))reads.add(key);return target[key];}}),params:formulaClone(ds.params),talent};
+    function emit(mode,pct=0,base=0,projection=false){
+      if(!projection&&axis&&item.hitIndex!==undefined&&hitIndex++!==item.hitIndex)return {avg:0,dmg:0};
+      const index=inputs.length;inputs.push({mode,pct:Number(pct),base:Number(base)});
+      const [avg,dmg]=seed(index);return {avg,dmg};
+    }
+    const d=(pct=0)=>emit('talent',pct);
+    d.basic=(base=0)=>emit('basic',0,base);d.dynamic=(pct=0)=>emit('talent',pct);d.reaction=()=>emit('basic',0,0);d.swirl=()=>d.reaction();
+    d.projection=(base,coefficient)=>emit('projection',coefficient,base,true);
+    d.heal=n=>({avg:n*(1+calc(attr.heal)/100+attr.heal.inc/100),kind:'heal'});d.shield=n=>({avg:n*calc(attr.shield)/100*attr.shield.inc/100,kind:'shield'});
+    const result=detail.dmg(sampled,d),expected=result?.avg,critical=result?.dmg??expected;
+    if(inputs.length!==calls.length||!Number.isFinite(expected)||!Number.isFinite(critical))throw Error('技能公式分项 replay 不匹配');
+    return {expected,critical,inputs,reads:[...reads],groupedTalentReads:[...talentReads.values()]};
+  }
+  function traceSkillCombination(detail,ds,item,axis,calls,result){
+    const expected=result.avg,critical=result.dmg??expected,actual=i=>[calls[i]?.avg||0,calls[i]?.hit||0];
+    const fallback=()=>{const e=calls.reduce((n,c)=>n+c.avg,0),h=calls.reduce((n,c)=>n+c.hit,0);return {verified:formulaNear(e,expected)&&formulaNear(h,critical),expected,critical,expectedConstant:0,criticalConstant:0,weights:calls.map(()=>({expectedAvg:1,expectedHit:0,criticalAvg:0,criticalHit:1}))};};
+    try{
+      const baseline=probeSkillFormula(detail,ds,item,axis,calls,actual);
+      if(!formulaNear(baseline.expected,expected)||!formulaNear(baseline.critical,critical))return fallback();
+      const clean=n=>Math.abs(n)<1e-10?0:Number(n.toPrecision(12));
+      const zero=probeSkillFormula(detail,ds,item,axis,calls,()=>[0,0]);
+      const weights=calls.map((_,index)=>{
+        const a=probeSkillFormula(detail,ds,item,axis,calls,i=>i===index?[1,0]:[0,0]);
+        const h=probeSkillFormula(detail,ds,item,axis,calls,i=>i===index?[0,1]:[0,0]);
+        return {expectedAvg:clean(a.expected-zero.expected),expectedHit:clean(h.expected-zero.expected),criticalAvg:clean(a.critical-zero.critical),criticalHit:clean(h.critical-zero.critical)};
+      });
+      const sum=(a,b,constant)=>calls.reduce((n,c,i)=>n+weights[i][a]*c.avg+weights[i][b]*c.hit,constant);
+      const combination={verified:formulaNear(sum('expectedAvg','expectedHit',zero.expected),expected)&&formulaNear(sum('criticalAvg','criticalHit',zero.critical),critical),expected,critical,expectedConstant:zero.expected,criticalConstant:zero.critical,weights,groupedTalentReads:baseline.groupedTalentReads};
+      // Basic damage callbacks receive a precomputed value (HP/DEF/EM or mixed
+      // scaling). Record the actual stats read, and expand the value only when
+      // a linear decomposition of the same callback passes independent checks.
+      for(const call of calls)if(call.formula)call.formula.readStats=baseline.reads;
+      const basics=calls.map((call,index)=>({call,index})).filter(x=>x.call.formula?.mode==='basic'&&['normal','amplifying','additive','direct'].includes(x.call.kind));
+      if(basics.length&&baseline.reads.length){try{
+        const keys=baseline.reads.filter(k=>ds.attr[k] instanceof Stat),zeros=Object.fromEntries(keys.map(k=>[k,0]));
+        const read=values=>probeSkillFormula(detail,ds,item,axis,calls,actual,values).inputs;
+        const origin=read(zeros),samples=Object.fromEntries(keys.map(k=>[k,read({...zeros,[k]:1000})]));
+        const checkValues=Object.fromEntries(keys.map((k,i)=>[k,calc(ds.attr[k])*.731+17*(i+1)])),check=read(checkValues);
+        for(const {call,index}of basics){const f=call.formula,constant=origin[index].base,terms=keys.map(key=>({key,value:calc(ds.attr[key]),coefficient:clean((samples[key][index].base-constant)/1000)})).filter(t=>t.coefficient!==0);
+          if(!Number.isFinite(constant)||terms.some(t=>!Number.isFinite(t.coefficient)))continue;
+          const evalTerms=values=>terms.reduce((n,t)=>n+t.coefficient*values[t.key],constant);
+          const values=Object.fromEntries(terms.map(t=>[t.key,t.value]));
+          if(formulaNear(baseline.inputs[index].base,f.rawBase)&&formulaNear(evalTerms(values),f.rawBase)&&formulaNear(evalTerms(checkValues),check[index].base))f.basicExpression={constant,terms};
+        }
+      }catch{/* Nonlinear / conditional base value remains the exact callback output. */}}
+      return combination.verified?combination:fallback();
+    }catch{return fallback();}
+  }
+  function getDmgFn(attr,ds,config,scope,item,calls,trace,reactionUsage={},formulaTrace=false) {
     const useReaction=scope==='team'?config.conditions?.teamAura===true:config.conditions?.soloAura===true;
     const ownTalentAssumed=scope==='solo'&&config._metric&&config.metricSettings?.talentMode!=='actual';
     let hitIndex=0;
@@ -680,12 +777,14 @@
       if(SPECIAL.has(rx)&&talent==='fy'&&!useReaction)rx=false;
       const tags=(talent||'').split(',').filter(Boolean);
       let baseDmg=mode==='basic'?base:calc(attr.atk)*num(pct)/100;
+      const rawBase=Number(baseDmg);let skillPct=0;
       let multi=attr.multi||0,plus=0,dmgBonus=calc(attr.dmg)+num(dynamic.dynamicDmg),cr=calc(attr.cpct)+num(dynamic.dynamicCpct),cd=calc(attr.cdmg)+num(dynamic.dynamicCdmg);
       let defDown=attr.enemy.def,ignore=attr.enemy.ignore;
       if(element==='physical')dmgBonus=calc(attr.phy)+num(dynamic.dynamicPhy);
-      if((originalRx==='coloringDmg'||scene||params.damageElement&&element!==ownElement)&&!(scope==='solo'&&!ownTalentAssumed&&config.character==='法尔伽'))dmgBonus-=attr.staticAttr.dmg.plus;
-      if(originalRx==='coloringDmg'&&element!==ownElement)dmgBonus+=calc(attr.coloringDmg);
-      for(const t of tags)if(attr[t]){const b=attr[t];baseDmg+=calc(attr.atk)*b.pct/100;multi+=b.multi;plus+=b.plus;dmgBonus+=b.dmg;cr+=b.cpct;cd+=b.cdmg;defDown+=b.def;ignore+=b.ignore;}
+      const excludesNative=(originalRx==='coloringDmg'||scene||params.damageElement&&element!==ownElement)&&!(scope==='solo'&&!ownTalentAssumed&&config.character==='法尔伽'),coloring=originalRx==='coloringDmg'&&element!==ownElement;
+      if(excludesNative)dmgBonus-=attr.staticAttr.dmg.plus;
+      if(coloring)dmgBonus+=calc(attr.coloringDmg);
+      for(const t of tags)if(attr[t]){const b=attr[t];baseDmg+=calc(attr.atk)*b.pct/100;if(formulaTrace)skillPct+=b.pct;multi+=b.multi;plus+=b.plus;dmgBonus+=b.dmg;cr+=b.cpct;cd+=b.cdmg;defDown+=b.def;ignore+=b.ignore;}
       baseDmg=baseDmg*(1+multi/100)+plus;
       cr+=num(attr['cpct_'+element]);cd+=num(attr['cdmg_'+element]);
       if(SPECIAL.has(rx)){cr+=num(attr[rx+'Cpct'])+num(attr[rx+'Cpct_'+element]);cd+=num(attr[rx+'Cdmg'])+num(attr[rx+'Cdmg_'+element]);}
@@ -695,18 +794,21 @@
       const critical=1+Math.max(cd,0)/100,em=Math.max(0,calc(attr.mastery)),critMult=crit(cr,cd);
       const normal=baseDmg*Math.max(0,1+dmgBonus/100)*def*res;
       let avg=normal*critMult,hit=normal*critical,kind='normal',reactionTrace={},indirectFlatUsage=[],flatFactor=Math.max(0,1+dmgBonus/100)*def*res*critMult,flatCritFactor=Math.max(0,1+dmgBonus/100)*def*res*critical;
+      let formulaReaction=null;
       const coverage=clamp(num(item.coverage,100)/100,0,1);
       if(rx==='vaporize'||rx==='melt') {
         const ratio=rx==='vaporize'?(element==='hydro'?2:1.5):(element==='pyro'?2:1.5);
         let extra=0;const applications=[];
-        for(const b of scope==='team'?config.reactionBonuses||[]:[])if(b.reaction===rx&&coverage>0){const used=num(reactionUsage['reaction:'+b.auditId]),n=Math.min(Math.max(0,b.quota-used),num(item.count,1));if(n>0){extra+=b.value*n/num(item.count,1);reactionUsage['reaction:'+b.auditId]=used+n;applications.push({id:b.auditId,owner:b.owner,source:b.title,category:b.category||'角色',key:rx,value:b.value,count:n,quota:b.quota,type:'limitedReaction'});}}
+        for(const b of scope==='team'?config.reactionBonuses||[]:[])if(b.reaction===rx&&coverage>0){const used=num(reactionUsage['reaction:'+b.auditId]),n=Math.min(Math.max(0,b.quota-used),num(item.count,1));if(n>0){const appliedValue=b.value*n/num(item.count,1);extra+=appliedValue;reactionUsage['reaction:'+b.auditId]=used+n;applications.push({id:b.auditId,owner:b.owner,source:b.title,category:b.category||'角色',key:rx,value:b.value,count:n,quota:b.quota,type:'limitedReaction',...(formulaTrace?{appliedValue}:{})});}}
         const mult=ratio*(1+25*em/(9*(1400+em))+(num(attr[rx])+extra)/100);
         reactionTrace={amplificationFactor:1+coverage*(mult-1),...(applications.length?{teamReactionApplications:applications}:{})};
+        if(formulaTrace)formulaReaction={ratio,masteryBonus:25*em/(9*(1400+em)),bonus:num(attr[rx])+extra,coverage,multiplier:reactionTrace.amplificationFactor,limited:applications};
         avg*=1+coverage*(mult-1);hit*=1+coverage*(mult-1);kind='amplifying';
         flatFactor*=1+coverage*(mult-1);flatCritFactor*=1+coverage*(mult-1);
       } else if(rx==='aggravate'||rx==='spread') {
         const additive=(rx==='aggravate'?1.15:1.25)*levelMultiplier(lv)*(1+5*em/(1200+em)+num(attr[rx])/100);
         reactionTrace={additiveBase:additive*coverage};
+        if(formulaTrace)formulaReaction={ratio:rx==='aggravate'?1.15:1.25,levelBase:levelMultiplier(lv),masteryBonus:5*em/(1200+em),bonus:num(attr[rx]),coverage,additiveBase:reactionTrace.additiveBase};
         const extra=additive*Math.max(0,1+dmgBonus/100)*def*res*coverage;
         avg+=extra*critMult;hit+=extra*critical;kind='additive';
       } else if(TRANSFORM[rx]!==undefined) {
@@ -715,18 +817,22 @@
         const lauma=(scope==='team'&&config.conditions?.laumaInitialCrit||config.character==='菈乌玛'&&params.Moonsign<2&&params.laumaSkillActive===true)&&['bloom','hyperBloom','burgeon'].includes(rx);
         const fixedCrit=1+(nahida?0.2:0)+(lauma?0.15:0);
         reactionTrace={reactionBonus:num(attr[rx])+num(rx==='swirl'&&element==='cryo'?attr.swirlCryo:0),fixedCritRate:(nahida?20:0)+(lauma?15:0),fixedCritDamage:nahida||lauma?100:0};
+        if(formulaTrace)formulaReaction={ratio:TRANSFORM[rx],levelBase:levelMultiplier(lv),masteryBonus:16*em/(2000+em),bonus:reactionTrace.reactionBonus,flat:num(attr.fyplus),coverage,fixedExpected:fixedCrit,fixedCritical:nahida||lauma?2:1,conditions:{nahida,lauma}};
         avg=trans*res*fixedCrit*coverage;hit=trans*res*(nahida||lauma?2:1)*coverage;kind='transformative';flatFactor=res*fixedCrit;flatCritFactor=res*(nahida||lauma?2:1);
       } else if(SPECIAL.has(rx)) {
         const boost=num(attr.fypct)+num(attr[rx+'Base']),flat=num(attr.fyplus)+num(attr[rx+'Flat'])+num(dynamic.specialFlat),elev=num(attr.elevated)+num(attr[rx+'Elevated']);
         const specialBase=talent==='fy'?levelMultiplier(lv):baseDmg*(1+num(attr[rx+'Multi'])/100);
         const b=specialUncrit(rx,specialBase,em,num(attr[rx])+num(dynamic.specialBonus),boost,flat,res,elev,params,talent==='fy');
         reactionTrace={specialBase,baseBonus:boost,specialBonus:num(attr[rx])+num(dynamic.specialBonus),specialFlat:flat,elevation:elev,masteryBonus:6*em/(2000+em)};
+        if(formulaTrace)formulaReaction={ratio:specialFactor(rx,params,talent==='fy'),levelBase:talent==='fy'?levelMultiplier(lv):undefined,reactionMulti:num(attr[rx+'Multi']),baseBonus:boost,masteryBonus:reactionTrace.masteryBonus,bonus:reactionTrace.specialBonus,flat,elevation:elev,coverage};
         flatFactor=critMult*res*(1+elev/100);flatCritFactor=critical*res*(1+elev/100);
         if(talent==='fy') {
           const people=[{base:b,cr,cd,elevation:elev}];
+          const contributorInputs=formulaTrace?[{owner:config.character,level:lv,mastery:em,bonus:reactionTrace.specialBonus,baseBonus:boost,flat,elevation:elev,levelBase:levelMultiplier(lv),uncrit:b,flats:[]}]:null;
           if(scope==='team')for(const p of (config.contributors||[]).filter(p=>p.enabled!==false).slice(0,3)) {
             const teammateRes=res;
             people.push({base:specialUncrit(rx,levelMultiplier(num(p.level,90)),num(p.mastery),num(p.bonus),num(p.baseBonus),num(p.flat),teammateRes,num(p.elevation),params,true),cr:num(p.cpct),cd:num(p.cdmg),elevation:num(p.elevation)});
+            if(formulaTrace)contributorInputs.push({owner:typeof p.character==='string'&&p.character?p.character:'贡献人'+(people.length-1),level:num(p.level,90),levelBase:levelMultiplier(num(p.level,90)),mastery:num(p.mastery),bonus:num(p.bonus),baseBonus:num(p.baseBonus),flat:num(p.flat),elevation:num(p.elevation),uncrit:people.at(-1).base,flats:[]});
           }
           for(const f of (scope==='team'?config.flatBuffs||[]:[]).filter(f=>!f.directOnly&&f.reactions?.includes(rx))){
             let assigned=item.contributorFlatHits;
@@ -735,15 +841,20 @@
             const vector=Array.isArray(assigned)?assigned:assigned?.[f.id];
             if(!Array.isArray(vector)||vector.length!==people.length)throw new Error(f.source+' 对间接反应提供平铺增益：请按主角色及已填贡献人顺序给出 '+people.length+' 项分配，例如 [1,0]；必须在贡献排序之前计算，不能作为最终统一加伤。');
             let consumed=0;
-            vector.forEach((n,i)=>{if(!Number.isFinite(Number(n))||n<0||n>1)throw new Error('每个间接反应贡献人本次平铺次数需在0–1之间；多个反应事件请使用循环次数。');consumed+=Number(n);people[i].base+=f.value*Number(n)*res*(1+people[i].elevation/100);});
+            vector.forEach((n,i)=>{if(!Number.isFinite(Number(n))||n<0||n>1)throw new Error('每个间接反应贡献人本次平铺次数需在0–1之间；多个反应事件请使用循环次数。');consumed+=Number(n);const added=f.value*Number(n)*res*(1+people[i].elevation/100);people[i].base+=added;if(formulaTrace&&Number(n)>0)contributorInputs[i].flats.push({owner:f.owner||config.character,source:f.source,base:f.value*Number(n),uncrit:added,count:Number(n)});});
             indirectFlatUsage.push({source:f.source,count:consumed,quota:f.quota});
             if(f.auditId&&consumed>0){reactionTrace.teamFlatApplications??=[];reactionTrace.teamFlatApplications.push({id:f.auditId,owner:f.owner,source:f.source,category:f.category||'角色',key:'flat',value:f.value,count:consumed*num(item.count),quota:f.quota,type:'flat'});}
           }
-          avg=indirectExpected(people,config.conditions?.reactionOwnership==='owner')*coverage;
-          hit=indirectExpected(people.map(p=>({...p,cr:100})),config.conditions?.reactionOwnership==='owner')*coverage;kind='indirect';
+          const ownerOnly=config.conditions?.reactionOwnership==='owner',scenarios=formulaTrace?[]:null,criticalScenarios=formulaTrace?[]:null;
+          const expectedWeighted=indirectExpected(people,ownerOnly,scenarios),criticalWeighted=indirectExpected(people.map(p=>({...p,cr:100})),ownerOnly,criticalScenarios);
+          avg=expectedWeighted*coverage;hit=criticalWeighted*coverage;kind='indirect';
+          if(formulaTrace)formulaReaction.indirect={ownerOnly,people:people.map((p,i)=>({...contributorInputs[i],...p})),scenarios,criticalScenarios,expectedWeighted,criticalWeighted};
         }else{avg=b*critMult;hit=b*critical;kind='direct';}
       }else if(talent==='fy'){avg=0;hit=0;kind='inactive';}
-      if(trace)calls.push({kind,rx:rx||'none',requested:rxRequested||'none',forcedApplied,element,tags,base:baseDmg,pct,attack:calc(attr.atk),hp:calc(attr.hp),defense:calc(attr.def),recharge:calc(attr.recharge),independentMultiplier:1+multi/100,dmgBonus,cr,cd,em,def,res,avg,hit,...reactionTrace,indirectFlatUsage,flatFactor,flatCritFactor,coverage:coverage*100,specialFactor:SPECIAL.has(rx)?specialFactor(rx,params,talent==='fy'):undefined});
+      if(trace){const formula=formulaTrace?{mode,rawBase,talentPct:num(pct),skillPct,skillFlat:plus,independentBonus:multi,level:lv,enemyLevel:num(config.enemy?.level,100),defDown,ignore,
+        resistance:formulaResistance(element,attr,config,scope),dynamic:{dmg:num(dynamic.dynamicDmg),phy:num(dynamic.dynamicPhy),cpct:num(dynamic.dynamicCpct),cdmg:num(dynamic.dynamicCdmg),specialFlat:num(dynamic.specialFlat),specialBonus:num(dynamic.specialBonus)},
+        excludesNative:excludesNative?attr.staticAttr.dmg.plus:0,coloring:!!coloring,critical,expectedCrit:critMult,normalBonus:Math.max(0,1+dmgBonus/100),reaction:formulaReaction,preFlatAvg:avg,preFlatHit:hit,flats:[]} : undefined;
+        calls.push({kind,rx:rx||'none',requested:rxRequested||'none',forcedApplied,element,tags,base:baseDmg,pct,attack:calc(attr.atk),hp:calc(attr.hp),defense:calc(attr.def),recharge:calc(attr.recharge),independentMultiplier:1+multi/100,dmgBonus,cr,cd,em,def,res,avg,hit,...reactionTrace,indirectFlatUsage,flatFactor,flatCritFactor,coverage:coverage*100,specialFactor:SPECIAL.has(rx)?specialFactor(rx,params,talent==='fy'):undefined,...(formula?{formula}:{})});}
       return {avg,dmg:hit};
     }
     damage.basic=(base=0,talent=false,rx=false,dynamic=false,params=false)=>damage(0,talent,rx,base,'basic',dynamic,params);
@@ -758,7 +869,8 @@
       const dmgBonus=calc(attr.dmg)+num(attr.allDmg)+num(attr.allElementDmg)+num(attr['dmg_'+element]);
       const level=ds.level,def=(level+100)/((level+100)+(num(config.enemy?.level,100)+100)*(1-clamp(attr.enemy.def/100,0,1))*(1-clamp(attr.enemy.ignore/100,0,1))),res=getRes(element,attr,config,scope);
       const uncrit=base*Math.max(0,1+dmgBonus/100)*def*res,avg=uncrit*crit(cr,cd),hit=uncrit*(1+Math.max(0,cd)/100);
-      if(trace)calls.push({kind:'normal',projection:true,rx:'独立投影',element,tags:[],base,pct:coefficient,projectionFlat:flat,attack:calc(attr.atk),hp:calc(attr.hp),defense:calc(attr.def),recharge:calc(attr.recharge),dmgBonus,cr,cd,em:calc(attr.mastery),def,res,avg,hit,flatFactor:0,flatCritFactor:0,coverage:0});
+      if(trace){const formula=formulaTrace?{mode:'projection',rawBase:base,talentPct:coefficient,skillPct:0,skillFlat:flat,independentBonus:0,level,enemyLevel:num(config.enemy?.level,100),defDown:attr.enemy.def,ignore:attr.enemy.ignore,resistance:formulaResistance(element,attr,config,scope),dynamic:{},excludesNative:0,coloring:false,critical:1+Math.max(0,cd)/100,expectedCrit:crit(cr,cd),normalBonus:Math.max(0,1+dmgBonus/100),preFlatAvg:avg,preFlatHit:hit,flats:[]}:undefined;
+        calls.push({kind:'normal',projection:true,rx:'独立投影',element,tags:[],base,pct:coefficient,projectionFlat:flat,attack:calc(attr.atk),hp:calc(attr.hp),defense:calc(attr.def),recharge:calc(attr.recharge),dmgBonus,cr,cd,em:calc(attr.mastery),def,res,avg,hit,flatFactor:0,flatCritFactor:0,coverage:0,...(formula?{formula}:{})});}
       return {avg,dmg:hit};
     };
     return damage;

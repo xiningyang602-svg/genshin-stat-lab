@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "6defb7867e94bad3812b0736407fb0d99bf0c576",
+  "sourceCommit": "1c126d0c29ad0b766054458bcc30af6317c952a5",
   "files": [
     {
       "path": "app.js",
-      "bytes": 133340,
-      "sha256": "e7e58c05f4a825fa3340c7241056fe3de95cc4ac7485c6d48e1d0d9cd65919e9"
+      "bytes": 133433,
+      "sha256": "1a69b5a452aa5fa8847981454ec7f217b4cce846fa638581932c7a686ab78872"
     },
     {
       "path": "appearance.css",
@@ -27,19 +27,24 @@
       "sha256": "ba767ad8079e31e52d9c93e1baf2f91046d7e3bbb0caab87e45691bef357f33d"
     },
     {
+      "path": "damage-formula.js",
+      "bytes": 35030,
+      "sha256": "8391956e0b305f7dd9880acefa6f15818f7f61206981b5971753372e103ae308"
+    },
+    {
       "path": "data.js",
       "bytes": 1178731,
       "sha256": "ec1a1437d0f1d69e41f5c6d619cad19455a37c6b7270b45bcb5c86d97413aa22"
     },
     {
       "path": "engine.js",
-      "bytes": 101687,
-      "sha256": "4aed0f37e7eb3993ddc69125c75b800dadc3660bb5cf9048bfef2e1d379edd43"
+      "bytes": 116891,
+      "sha256": "d93f331bbee3b2a13665de2de77a6e2c463f8cbe8fde758164f3145cffbb32d9"
     },
     {
       "path": "index.html",
-      "bytes": 2213,
-      "sha256": "24a4ffb17225a7ba407056d24512fe5bfa7dc39d87f925f7dfcb68f3fe7fe326"
+      "bytes": 2283,
+      "sha256": "ed37ce7439cc7beec3c8a16a98939cae65addc8934d71ea7ac3ab1cd47043d02"
     },
     {
       "path": "mechanisms.js",
@@ -83,8 +88,8 @@
     },
     {
       "path": "style.css",
-      "bytes": 26191,
-      "sha256": "9f15d3cef7c8276755d7ecda75068f22c1ca3e0bd280d2cdb0b6f50edb803e80"
+      "bytes": 31918,
+      "sha256": "5f3879ea64a1f615ce3783965ed45e0419e9a367c808851c02d24d60307fba5f"
     },
     {
       "path": "substat-score.js",
@@ -108,8 +113,8 @@
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 14919925,
-      "sha256": "19658f4246feff004af46a72369e41c2c636d56afb71db36b79df54849110a35"
+      "bytes": 14937254,
+      "sha256": "0cb61ebfeec267435da2c2bbb2cc506e41cc68bb2bc4d55529dd9f4751aa1005"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -118,8 +123,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 33350,
-      "sha256": "84dd547671ee0fff35d1a879f8410b0fc2b722904ff160bcf3d55d3d7cfdb080"
+      "bytes": 33537,
+      "sha256": "cfc20f6afb6fae4da5a640c8126b529ea0c66ee28d404e7a988b8f685acbfe61"
     },
     {
       "path": "v72.js",
