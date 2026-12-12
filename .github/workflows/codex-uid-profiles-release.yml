@@ -1,0 +1,28 @@
+name: Verify Teyvat UID profiles release
+on:
+  push:
+    branches: [codex-uid-profiles-stage-20261213]
+    paths: ['.codex-release-uid-profiles/**', '.github/workflows/codex-uid-profiles-release.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Verify and build clean release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=92222a9b7dc4a096069d0564c9b5df4dd042760f
+          git merge-base --is-ancestor "$base" HEAD
+          python .codex-release-uid-profiles/rebuild.py
+          git rm --cached -r -- .codex-release-uid-profiles .github/workflows/codex-uid-profiles-release.yml
+          git add -- .nojekyll README.md release-manifest.json *.js *.html *.css *.txt teyvat-offline.zip vendor/ocr
+          git -c core.whitespace=cr-at-eol diff --cached --check
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$base" -m 'Import public UID builds and save local character profiles')
+          git push origin "$commit:refs/heads/codex-uid-profiles-20261213"
+          printf 'Verified release commit: %s\n' "$commit"
