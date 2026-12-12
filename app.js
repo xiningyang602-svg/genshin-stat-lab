@@ -1,13 +1,13 @@
 (function(){
   'use strict';
-  const E=window.GEngine,D=window.GDATA,R=window.GRULES,Guides=window.GRecommendations,M=window.GMetrics,W=window.GWeaponComparison;
+  const E=window.GEngine,D=window.GDATA,R=window.GRULES,Guides=window.GRecommendations,M=window.GMetrics,W=window.GWeaponComparison,P=window.GProfiles;
   const root=document.getElementById('app'),storageKey='teyvat-stat-lab-v7';
   const openedCards=new Map();
   const invalidInputs=new Map();
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const copy=o=>JSON.parse(JSON.stringify(o));
   let config=E.defaultConfig('那维莱特'),tab='optimize',goal='',results={optimize:{},marginal:{},weapons:null},dirty=false,busy=false,error='',progress=0;
-  let weaponController=null,comparisonAudit=0;
+  let weaponController=null,comparisonAudit=0,profileDialog=null;
   const resultSnapshots={optimize:'',marginal:'',weapons:''};
   const ocr={busy:false,progress:0,message:'',draft:null,error:'',confirmed:false,controller:null,editTotals:false};
   let ocrDragDepth=0;
@@ -54,6 +54,16 @@
     for(const key of ['rotation','teammates','teamRows','contributors','disabledBuffs','sets'])if(!Array.isArray(out[key]))throw new Error(key+' 应是列表。');
     if(out.rotation.length>160||out.teammates.length>3||out.contributors.length>3||out.teamRows.length>100)throw new Error('配置中的技能项、队友或增益过多。');
     for(const t of out.teammates)if(t?.character&&!E.character(t.character))throw new Error('配置含未知队友。');
+    if(out.equippedCharacter){
+      const s=out.equippedCharacter.stats;
+      const validKeys=new Set(['hpBase','atkBase','defBase',...Object.keys(E.ROLLS),...Object.keys(E.MAIN)]);
+      if(out.equippedCharacter.character!==out.character||String(out.equippedCharacter.level)!==String(out.level)||!s||
+        ['hpBase','atkBase','defBase'].some(key=>!(s[key]>0))||Object.entries(s).some(([key,n])=>!validKeys.has(key)||typeof n!=='number'||n<0))throw new Error('导入的角色基础属性无效。');
+    }
+    if(out.equippedWeapon){
+      const w=out.equippedWeapon,model=D.weapons.find(weapon=>weapon.name===out.weapon);
+      if(!model||w.name!==out.weapon||!Number.isInteger(w.level)||w.level<1||w.level>(model.maxLevel||90)||!(w.base>0)||!Number.isFinite(w.bonus)||w.bonus<0)throw new Error('导入的武器等级或属性无效。');
+    }
     out.minRecharge={solo:100,team:100};out.reservedRechargeRolls={solo:0,team:0};
     return out;
   }
@@ -123,21 +133,24 @@
   function characterCard() {
     const c=E.character(config.character);
     const levels=Object.keys(c.stats.details).filter(k=>['80','80+','90','100'].includes(k));
+    if(!levels.includes(String(config.level)))levels.unshift(String(config.level));
     return card('角色与武器',characterPicker()+
       (c.talentMale?'<div class="fields character-variant">'+field('旅行者','travelerGender','text',{wide:true,options:[['female','荧'],['male','空']]})+'</div>':'')+
       '<div class="fields">'+field('角色等级','level','text',{options:levels.map(k=>[k,k+'级'])})+field('命座','cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+'</div>'+
-      '<div class="divider"></div><div class="fields">'+field('武器（90级）','weapon','text',{wide:true,options:Guides.weaponOptions(c.key,{custom:true})})+
+      '<div class="divider"></div><div class="fields">'+field('武器（'+(config.equippedWeapon?.level||D.weapons.find(w=>w.name===config.weapon)?.maxLevel||90)+'级）','weapon','text',{wide:true,options:Guides.weaponOptions(c.key,{custom:true})})+
       field('武器精炼','refine','number',{numeric:true,options:[1,2,3,4,5].map(n=>[n,'精炼'+n])})+'<div class="field"><label>一个词条的单位</label><span class="stat-pill">五星四档平均 · 暴率 3.305%</span></div></div>'+
-      (config.weapon==='custom'?'<div class="divider"></div><div class="fields">'+field('武器基础攻击','customWeapon.base')+field('武器副属性','customWeapon.bonusKey','text',{options:[['none','无'],...Object.keys(E.ROLLS).filter(k=>!k.endsWith('Plus')).map(k=>[k,E.LABELS[k]])]})+field('副属性数值','customWeapon.bonus')+'</div>':D.weapons.find(w=>w.name===config.weapon)?.maxLevel===70?'<p class="help">这把低星武器最高70级，按实际满级数值计算。</p>':'')+
+      (config.weapon==='custom'?'<div class="divider"></div><div class="fields">'+field('武器基础攻击','customWeapon.base')+field('武器副属性','customWeapon.bonusKey','text',{options:[['none','无'],...Object.keys(E.ROLLS).filter(k=>!k.endsWith('Plus')).map(k=>[k,E.LABELS[k]])]})+field('副属性数值','customWeapon.bonus')+'</div>':config.equippedWeapon?'<p class="help">词条收益与最优分配使用导入的武器等级，武器对比统一使用满级武器。</p>':'')+
       '<div class="divider"></div>'+talentFields()+'<p class="help">显示实际天赋等级，命座和队伍加级自动计入。</p>',{tag:'01 / CHARACTER'});
   }
   function artifactsCard() {
     const draftMains=ocr.draft?Object.fromEntries(['sands','goblet','circlet'].map((slot,i)=>[slot,ocr.draft.pieces[i+2]?.main.key||''])):null;
-    return card('五件圣遗物','<div class="stat-pills"><span class="stat-pill">生之花 · 生命值 +4,780</span><span class="stat-pill">死之羽 · 攻击力 +311</span></div>'+
+    const equipped=tab==='marginal'&&config.panelMode==='artifacts'?config.profileEquipment?.pieces:null;
+    const currentMain=(slot,key)=>equipped?.find(piece=>piece.slot===slot&&piece.main.key===key)?.main.value;
+    return card('五件圣遗物','<div class="stat-pills"><span class="stat-pill">生之花 · 生命值 +'+fmt(currentMain('flower','hpPlus')??4780)+'</span><span class="stat-pill">死之羽 · 攻击力 +'+fmt(currentMain('plume','atkPlus')??311)+'</span></div>'+
       (draftMains?'<p class="help ocr-main-status">已从截图读取主属性；采用截图时自动保存。需修正时在识别结果中修改。</p>':'')+
-      '<div class="fields">'+Object.keys(mainOptions).map(slot=>field(({sands:'时之沙主属性',goblet:'空之杯主属性',circlet:'理之冠主属性'})[slot],'mains.'+slot,'text',{wide:slot==='circlet',disabled:!!draftMains,value:draftMains?draftMains[slot]:config.mains[slot],options:[['',draftMains?'待核对主属性':'请选择主属性'],...mainOptions[slot].map(k=>[k,E.LABELS[k]+' +'+E.MAIN[k]+(k==='mastery'?'':'%')])]})).join('')+'</div>'+
+      '<div class="fields">'+Object.keys(mainOptions).map(slot=>field(({sands:'时之沙主属性',goblet:'空之杯主属性',circlet:'理之冠主属性'})[slot],'mains.'+slot,'text',{wide:slot==='circlet',disabled:!!draftMains,value:draftMains?draftMains[slot]:config.mains[slot],options:[['',draftMains?'待核对主属性':'请选择主属性'],...mainOptions[slot].map(k=>[k,E.LABELS[k]+' +'+(currentMain(slot,k)??E.MAIN[k])+(k==='mastery'?'':'%')])]})).join('')+'</div>'+
       '<div class="divider"></div><div class="fields">'+field('套装效果','setChoice','text',{wide:true,options:Guides.artifactOptions(config.character)})+
-      (config.setChoice==='two'?['0','1'].map(i=>field('两件套 '+(Number(i)+1),'sets.'+i+'.name','text',{wide:true,options:[['','请选择两件套'],...D.artifacts.filter(a=>a.maxRarity===5).map(a=>[a.name,a.name])]})).join(''):'')+'</div>',{tag:'02 / ARTIFACTS'});
+      (config.setChoice==='two'?['0','1'].map(i=>field('两件套 '+(Number(i)+1),'sets.'+i+'.name','text',{wide:true,options:[['','无两件套效果'],...D.artifacts.filter(a=>a.maxRarity===5).map(a=>[a.name,a.name])]})).join(''):'')+'</div>',{tag:'02 / ARTIFACTS'});
   }
   function budgetCard() {
     return card('有效副词条预算','<div class="budget-line"><div><h3>等效词条总数</h3><small>花、羽、沙、杯、冠的有效副词条合计</small></div><input type="number" min="0" max="60" step="0.1" data-path="budget" id="budget-number" value="'+esc(config.budget)+'" aria-label="有效词条总数"></div><input class="range" id="budget-range" type="range" min="0" max="60" step="0.5" value="'+esc(config.budget)+'" aria-label="有效词条滑动条"><div class="range-label"><span>0</span><span>20</span><span>40</span><span>60</span></div>'+
@@ -322,9 +335,13 @@
   }
   function panelCard() {
     if(ocr.busy||ocr.draft)return card(ocr.busy?'正在识别五件圣遗物':'已识别五件 · 待核对采用',ocrPanel(),{tag:'SCREENSHOT / REVIEW'});
-    const mode=ocrPanel()+field('当前属性的输入方式','panelMode','text',{wide:true,options:[['character','填写游戏单人常驻面板'],['artifacts','圣遗物主副属性合计 / 截图识别结果']]});
+    const mode=ocrPanel()+field('当前属性的输入方式','panelMode','text',{wide:true,options:[['character','填写游戏单人常驻面板'],['artifacts','圣遗物主副属性合计 / 自动导入']]});
     if(config.panelMode==='artifacts'){
       const keys=Object.keys(E.ROLLS);
+      if(config.artifactInputSource===P?.source&&config.profileEquipment?.pieces?.length===5&&!ocr.editTotals){
+        const equipment=config.profileEquipment;
+        return card('已载入 UID 的圣遗物',mode+'<p class="profile-muted">UID '+esc(equipment.uid)+(equipment.pieces.some(piece=>piece.approximate)?' · 部分词条使用公开显示值':' · 已按强化档位读取副词条')+'</p>'+window.GProfileDialog.piecesList(equipment.pieces)+'<button class="add-btn" data-action="artifact-edit" style="margin-top:12px">手动修改合计</button>');
+      }
       if(config.artifactInputSource==='截图识别后已核对'&&!ocr.editTotals){
         const percent=k=>k.endsWith('Pct')||['cpct','cdmg','recharge'].includes(k),rows=keys.map(k=>'<tr><th scope="row">'+esc(E.LABELS[k])+'</th><td class="num">'+Number(config.artifactPanel?.[k]||0).toLocaleString('zh-CN',{maximumFractionDigits:3})+(percent(k)?'%':'')+'</td></tr>').join('');
         const precision=config.artifactPrecision,exact=Number(precision?.exact),ambiguous=Number(precision?.ambiguous),refined=precision?.method==='tier-midpoint-v1'&&Number.isInteger(exact)&&Number.isInteger(ambiguous)&&exact>=0&&ambiguous>=0&&exact+ambiguous===20;
@@ -364,9 +381,11 @@
       if(!ocr.draft||!ocr.confirmed)throw Error('请先核对识别结果。');const parsed=window.GPanelImport.validate(ocr.draft,config),v=ocr.draft.configuration;
       if(!D.weapons.some(w=>w.name===v.weapon&&w.type===E.character(config.character).weapon)&&v.weapon!=='custom')throw Error('请核对识别配置中的武器。');
       const next={...copy(config),cons:Number(v.cons),refine:Number(v.refine),weapon:v.weapon,level:v.level};E.getStats(E.character(next.character),v.level);
+      if(next.weapon!==config.weapon)delete next.equippedWeapon;
+      if(String(next.level)!==String(config.level))delete next.equippedCharacter;
       if(v.actualTalents){const info=window.GTeam.talentInfo(next,null,next.teammates.some(t=>t.character)?'team':'solo');for(const k of ['a','e','q']){const level=Number(v.actualTalents[k])-Number(info.uplift[k]||0);if(!Number.isInteger(level)||level<1||level>10)throw Error('请核对识别配置的天赋等级与命座是否一致。');next.talents[k]=level;}}
       config=next;
-      config.mains=parsed.mains;config.artifactPanel=parsed.stats;config.panelExtra={...config.panelExtra,atkPct:parsed.stats.atkPct};config.panelMode='artifacts';config.artifactInputSource='截图识别后已核对';config.artifactPrecision=parsed.precision;ocr.draft=null;ocr.confirmed=false;ocr.editTotals=false;tab='marginal';markDirty();render();await calculate();
+      config.mains=parsed.mains;delete config.profileEquipment;config.artifactPanel=parsed.stats;config.panelExtra={...config.panelExtra,atkPct:parsed.stats.atkPct};config.panelMode='artifacts';config.artifactInputSource='截图识别后已核对';config.artifactPrecision=parsed.precision;ocr.draft=null;ocr.confirmed=false;ocr.editTotals=false;tab='marginal';markDirty();render();await calculate();
     }catch(e){ocr.error=e.message;render();root.querySelector('.ocr-review, .ocr-upload')?.scrollIntoView({behavior:'smooth',block:'start'});}
   }
   function buffsCard() {
@@ -700,7 +719,7 @@
     for(const d of root.querySelectorAll('details[data-card-title]'))openedCards.set(d.dataset.cardTitle,d.open);
     config.setChoice=config.setChoice||'none';
     if(!M.selected(config).some(m=>m.id===goal))goal=M.selected(config)[0]?.id||'';
-    root.innerHTML='<header class="topbar"><div class="topbar-inner"><div class="brand"><div class="brand-icon">✧</div><div><h1>提瓦特词条实验室</h1><p>TEYVAT · ARTIFACT STAT LAB</p></div></div>'+appearancePicker()+'<div class="top-actions"><span class="badge">原神 '+D.version+' · 月 / 星反应</span><button class="soft-btn" data-action="import">导入配置</button><button class="soft-btn" data-action="export">保存配置 ↓</button></div></div></header><main class="workspace"><nav class="main-nav">'+[['optimize','最优分配'],['marginal','词条收益'],['weapons','武器对比'],['formulas','公式与数据']].map(([k,l],i)=>'<button class="nav-btn '+(tab===k?'active':'')+'" data-tab="'+k+'"><span class="nav-num">0'+(i+1)+'</span>'+l+'</button>').join('')+'</nav>'+
+    root.innerHTML='<header class="topbar"><div class="topbar-inner"><div class="brand"><div class="brand-icon">✧</div><div><h1>提瓦特词条实验室</h1><p>TEYVAT · ARTIFACT STAT LAB</p></div></div>'+appearancePicker()+'<div class="top-actions"><span class="badge">原神 '+D.version+' · 月 / 星反应</span><button class="soft-btn" data-action="profiles" aria-haspopup="dialog">角色档案</button><button class="soft-btn" data-action="import">导入配置</button><button class="soft-btn" data-action="export">保存配置 ↓</button></div></div></header><main class="workspace"><nav class="main-nav">'+[['optimize','最优分配'],['marginal','词条收益'],['weapons','武器对比'],['formulas','公式与数据']].map(([k,l],i)=>'<button class="nav-btn '+(tab===k?'active':'')+'" data-tab="'+k+'"><span class="nav-num">0'+(i+1)+'</span>'+l+'</button>').join('')+'</nav>'+
       (tab==='formulas'?formulasPage():tab==='weapons'?comparisonPage():teamCalculationPage(tab))+
       '<footer class="footer"><span>五星圣遗物 · 花与羽毛固定 · 输入的技能条件与增益决定结果</span><span><a href="USER_GUIDE.html" target="_blank">使用说明与覆盖范围</a> · '+(window.location.protocol==='file:'?'':'<a href="teyvat-offline.zip" download>下载离线版</a> · ')+'<a href="THIRD_PARTY_NOTICES.txt" target="_blank">许可信息</a> · 本地保存</span></footer></main>'+(tab==='formulas'?'':'<div class="mobile-actions"><button class="soft-btn" data-action="view-results">查看结果 ↑</button><button class="primary" data-action="calculate"'+(busy?' disabled':'')+'>'+(busy?'计算中…':'计算所选指标 →')+'</button></div>')+'<button type="button" class="back-to-top'+(tab==='formulas'?'':' above-mobile-actions')+'" data-action="back-to-top" aria-label="返回顶部" title="返回顶部"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 14l6-6 6 6M6 4h12"/></svg><span>顶部</span></button>'+'<input class="hidden" type="file" id="config-file" accept=".json">';
     pendingOcrUi();
@@ -719,7 +738,7 @@
     config.rollQuality='average';config.normalizedBudget=true;
     config.team={};for(const r of config.teamRows||[])config.team[r.key]=(config.team[r.key]||0)+Number(r.value||0);
     if(config.setChoice==='none')config.sets=[];
-    else if(config.setChoice==='two')config.sets=(config.sets||[{name:'',count:2},{name:'',count:2}]).map(s=>({...s,count:2}));
+    else if(config.setChoice==='two')config.sets=[0,1].map(i=>({name:config.sets?.[i]?.name||'',count:2}));
     else if(config.setChoice)config.sets=[{name:config.setChoice,count:4}];
     config.autoMains=false;save();
   }
@@ -749,6 +768,14 @@
   function toggleCharacterList(){const box=document.getElementById('character-results');if(box?.classList.contains('hidden'))showSearch('');else closeCharacterList();}
   function toast(s){document.querySelector('.save-toast')?.remove();const el=document.createElement('div');el.className='save-toast';el.textContent=s;document.body.appendChild(el);setTimeout(()=>el.remove(),2300);}
   function download(name,text,type='application/json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);}
+  function loadConfiguration(input, openPanel=false){
+    const next=readConfig(input);
+    ocr.controller?.abort();ocr.draft=null;ocr.error='';ocr.confirmed=false;ocr.editTotals=false;
+    config=next;invalidInputs.clear();goal='';results={optimize:{},marginal:{},weapons:null};
+    for(const key of Object.keys(resultSnapshots))resultSnapshots[key]='';
+    if(openPanel)tab='marginal';
+    dirty=true;error='';sync();render();
+  }
   function validate({comparison=false}={}) {
     if(invalidInputs.size)throw new Error('请先修正尚未有效填写的技能参数 JSON。');
     if(comparison)W.validate(config);
@@ -758,16 +785,16 @@
     function numeric(label,value,min=-Infinity,max=Infinity,integer=false){if(value===''||value===null||!Number.isFinite(Number(value))||value<min||value>max||integer&&!Number.isInteger(Number(value)))throw new Error(label+'需为'+(integer?'整数':'数字')+'，范围 '+min+'–'+max+'。');}
     if(!['full','manual'].includes(config.supportMode))throw new Error('队友增益状态无效。');
     numeric('命座',config.cons,0,6,true);if(!comparison)numeric('武器精炼',config.refine,1,5,true);
-    E.getStats(E.character(config.character),config.level);
+    E.configuredStats(E.character(config.character),config);
     numeric('有效词条总数',config.budget,0,60);
     if(!Array.isArray(config.artifactStarts)||config.artifactStarts.length!==5||config.artifactStarts.some(n=>![3,4].includes(n)))throw new Error('请确认五件圣遗物起始副词条各为3条或4条。');
     numeric('敌人等级',config.enemy.level,1,200,true);numeric('附近敌人数',config.enemy.count??1,1,20,true);numeric('敌人抗性',config.enemy.resistance,-100,1000);
     for(const k of ['a','e','q'])numeric('主角色天赋',config.talents[k],1,10,true);
     for(const r of config.teamRows||[])if(!buffFields[r.key]||r.value===''||!Number.isFinite(Number(r.value)))throw new Error('补充增益的类型和数值需要有效填写。');
-    for(const s of config.sets||[])if(!D.artifacts.some(a=>a.name===s.name&&a.maxRarity===5))throw new Error('主角色请选择五星套装。本计算的词条单位与主属性为五星20级。');
+    for(const s of config.sets||[])if((s.name||config.setChoice!=='two')&&!D.artifacts.some(a=>a.name===s.name&&a.maxRarity===5))throw new Error('主角色请选择五星套装。');
     if(!comparison&&config.weapon==='custom')numeric('自定义武器白字',config.customWeapon.base,1,2000);
     if(tab==='marginal'&&config.panelMode==='artifacts'){
-      const totals=config.artifactPanel||{},main=E.artifactMainStats(config.mains);
+      const totals=config.artifactPanel||{},main=P?.currentMainStats(config)||E.artifactMainStats(config.mains);
       for(const k of Object.keys(E.ROLLS))if(!Number.isFinite(Number(totals[k]))||totals[k]<main[k]-1e-8)throw new Error('圣遗物合计的'+E.LABELS[k]+'不足以包含已选主词条，请核对五件属性总和。');
       for(const k of ['dmg','phy','heal',...Object.keys(E.MAIN).filter(k=>k.startsWith('dmg_'))])totals[k]=main[k]||0;
     }
@@ -859,6 +886,9 @@
       if(path.startsWith('artifactPanel.'))markArtifactManual();
       if(path!=='metricSettings.ownBuffMode'||el.value==='custom')customSelfFor(path);
       set(path,controlValue(el));
+      if(path==='weapon')delete config.equippedWeapon;
+      if(path==='level')delete config.equippedCharacter;
+      if(path.startsWith('mains.')&&config.profileEquipment){delete config.profileEquipment;markArtifactManual();}
       if(el.value===''&&(path.includes('.params.')||path.startsWith('singleParams.')||path.includes('teamState.')))clear(path);
       if(path==='allocationView'){save();render();return;}
       if(path.endsWith('teamStateEnabled')||path==='singleTeamStateEnabled'){
@@ -879,7 +909,7 @@
       try{const p=JSON.parse(el.value||'{}');if(!p||typeof p!=='object'||Array.isArray(p))throw new Error();readConfig({...config,singleParams:p});if(key==='single')config.singleParams=p;else if(el.dataset.jsonScope)config.parameters[el.dataset.jsonScope]=p;else config.rotation[Number(el.dataset.rowParams)].params=p;invalidInputs.delete(key);markDirty();error='';}
       catch{invalidInputs.set(key,{raw:el.value});error='技能参数需要有效JSON对象，修正后才能计算。';render();}
     }
-    if(el.id==='config-file'&&el.files[0])el.files[0].text().then(text=>{try{if(text.length>3000000)throw new Error('配置文件过大');const parsed=JSON.parse(text);config=readConfig(parsed.config||parsed);invalidInputs.clear();sync();results={optimize:{},marginal:{}};dirty=true;error='';render();toast('配置已导入');}catch(e){error='无法导入配置：'+e.message;render();}});
+    if(el.id==='config-file'&&el.files[0])el.files[0].text().then(text=>{try{if(text.length>3000000)throw new Error('配置文件过大');const parsed=JSON.parse(text);loadConfiguration(parsed.config||parsed);toast('配置已导入');}catch(e){error='无法导入配置：'+e.message;render();}});
   });
   root.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button)return;
@@ -919,7 +949,10 @@
       case 'add-contributor':config.contributors.push({level:90,mastery:0,cpct:5,cdmg:50,bonus:0,baseBonus:0,flat:0,elevation:0});markDirty();render();break;
       case 'example-panel':try{config.panel=window.GResident.forward(config);markDirty();render();toast('已填入无副词条的示例面板，请按你的实际面板修改');}catch(e){error=e.message;render();}break;
       case 'artifact-edit':ocr.editTotals=true;render();break;
-      case 'artifact-example':config.artifactPanel=E.artifactMainStats(config.mains);markArtifactManual();markDirty();render();toast('已填入五件主词条合计，请按实际副属性修改');break;
+      case 'artifact-example':config.artifactPanel=P?.currentMainStats(config)||E.artifactMainStats(config.mains);markArtifactManual();markDirty();render();toast('已填入五件主词条合计，请按实际副属性修改');break;
+      case 'profiles':
+        profileDialog??=window.GProfileDialog.mount({getConfig:()=>copy(config),normalize:readConfig,apply:input=>loadConfiguration(input,true),download,toast,canApply:()=>!busy&&!ocr.busy});
+        profileDialog.open(button);break;
       case 'export':download('原神词条配置-'+config.character+'.json',JSON.stringify({schema:'teyvat-stat-lab-v7',version:D.version,date:D.asOf,config},null,2));toast('配置已保存');break;
       case 'import':document.getElementById('config-file').click();break;
       case 'csv':{

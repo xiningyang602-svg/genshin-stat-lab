@@ -12,7 +12,7 @@
   function summarize(config,scope='solo'){
     const cfg={...config,autoMains:false,normalizedBudget:true,rollQuality:'average',customUnits:undefined,
       minRecharge:{solo:100,team:100},reservedRechargeRolls:{solo:0,team:0}};
-    const anchor=equipment(cfg),main=E.artifactMainStats(cfg.mains),units=E.rollUnits(cfg),substats={};
+    const anchor=equipment(cfg),main=g.GProfiles?.currentMainStats(cfg)||E.artifactMainStats(cfg.mains),units=E.rollUnits(cfg),substats={};
     for(const key of keys){
       const value=Number(anchor.stats[key]||0)-Number(main[key]||0);
       const tolerance=cfg.panelMode==='artifacts'?1e-6:['hpPlus','atkPlus','defPlus','mastery'].includes(key)?1.1:.16;
@@ -23,7 +23,7 @@
     const fixed={mode:'artifacts',stats:{...anchor.stats}};
     for(const key of active)fixed.stats[key]=Number(main[key]||0);
     const count=Object.values(allocation).reduce((sum,n)=>sum+n,0);
-    return {cfg:{...cfg,budget:count},count,active,allocation,substats,units,fixed,estimated:config.panelMode!=='artifacts'||config.artifactInputSource==='截图识别后已核对'&&(config.artifactPrecision?.method!=='tier-midpoint-v1'||config.artifactPrecision.ambiguous>0)};
+    return {cfg:{...cfg,budget:count},count,active,allocation,substats,units,fixed,estimated:config.panelMode!=='artifacts'||config.artifactInputSource==='截图识别后已核对'&&(config.artifactPrecision?.method!=='tier-midpoint-v1'||config.artifactPrecision.ambiguous>0)||Boolean(config.profileEquipment?.pieces?.some(piece=>piece.approximate))};
   }
 
   async function compare(config,scope,current,onProgress=()=>{}){

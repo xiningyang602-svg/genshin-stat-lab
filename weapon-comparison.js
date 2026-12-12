@@ -70,7 +70,7 @@
       try{
         // M.configFor must run AFTER selecting this weapon so its legal default
         // passive conditions are derived for this weapon, not the equipped one.
-        const cfg=M.configFor({...copy(snapshot),weapon:entry.weapon,refine:entry.refine,mains:{sands:'',goblet:'',circlet:''},autoMains:false},value.metricId);
+        const cfg=M.configFor({...copy(snapshot),equippedWeapon:undefined,weapon:entry.weapon,refine:entry.refine,mains:{sands:'',goblet:'',circlet:''},autoMains:false},value.metricId);
         const active=E.effectiveKeys(cfg,'team',Number(cfg.budget));
         const mains=candidates(cfg,value.mains,active);
         const result=await E.optimize(cfg,'team',p=>{cancelled(options.signal);onProgress((index+p)/selected.length,{weapon:entry.weapon,index,total:selected.length});},{mainCandidates:mains,active,iterations:12,material:false});

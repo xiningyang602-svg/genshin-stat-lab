@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "1c126d0c29ad0b766054458bcc30af6317c952a5",
+  "sourceCommit": "332f13d7db9e795d68254f987eeb090393ae2e60",
   "files": [
     {
       "path": "app.js",
-      "bytes": 133433,
-      "sha256": "1a69b5a452aa5fa8847981454ec7f217b4cce846fa638581932c7a686ab78872"
+      "bytes": 136495,
+      "sha256": "14b200a84cf2df34ceef05e1869859164b36afdc8a97bf07a3b9dc1643b74be2"
     },
     {
       "path": "appearance.css",
@@ -38,13 +38,13 @@
     },
     {
       "path": "engine.js",
-      "bytes": 116891,
-      "sha256": "d93f331bbee3b2a13665de2de77a6e2c463f8cbe8fde758164f3145cffbb32d9"
+      "bytes": 117329,
+      "sha256": "a2d49e7254aea696bd8392cdd35f8de2f72a0237b7c4764a320cae30915ca7b3"
     },
     {
       "path": "index.html",
-      "bytes": 2283,
-      "sha256": "ed37ce7439cc7beec3c8a16a98939cae65addc8934d71ea7ac3ab1cd47043d02"
+      "bytes": 2506,
+      "sha256": "b84caf5130953e3ce890a5600349c5454ee75c74286dba4ff5e12994050f9ccd"
     },
     {
       "path": "mechanisms.js",
@@ -60,6 +60,21 @@
       "path": "panel-import.js",
       "bytes": 39718,
       "sha256": "40c6bbe2f01a187f7fbdb9ca82c8ca507839fd741f6962bd17ea4f2c45740c5f"
+    },
+    {
+      "path": "profile-catalog.js",
+      "bytes": 104799,
+      "sha256": "ad7834f52a1b9823141ee41b5ff26560b2ad9054e2da75bb4bc1e236d2b91fe5"
+    },
+    {
+      "path": "profile-dialog.js",
+      "bytes": 17683,
+      "sha256": "523916f52caf703c73aaa7ffa58b810cde47aa4a5a6a974b9a957eba4f6b1506"
+    },
+    {
+      "path": "profile-import.js",
+      "bytes": 15319,
+      "sha256": "f36b51e1d48e5c4ad046115f3a6584358cd45438aa17c50f68798dc458854397"
     },
     {
       "path": "recommendations.js",
@@ -88,13 +103,13 @@
     },
     {
       "path": "style.css",
-      "bytes": 31918,
-      "sha256": "5f3879ea64a1f615ce3783965ed45e0419e9a367c808851c02d24d60307fba5f"
+      "bytes": 34762,
+      "sha256": "04ad6a84abe54f4e51d19beb4d34cba9252c2e51cfb701c41a8583863b436a68"
     },
     {
       "path": "substat-score.js",
-      "bytes": 2996,
-      "sha256": "0d1e56272675739502f96dda26e3cc321bd520b41ef34906265e4edbdf8a7442"
+      "bytes": 3106,
+      "sha256": "48ac1173bc09f870504abbfb84db899b3b188932283f0cc06da5a939d6e0602f"
     },
     {
       "path": "support-panels.js",
@@ -112,19 +127,14 @@
       "sha256": "4ae1f545abd9cb5709c06b4609f379bcf53d413c74ca0796df2c517a618341d4"
     },
     {
-      "path": "teyvat-offline.zip",
-      "bytes": 14937254,
-      "sha256": "0cb61ebfeec267435da2c2bbb2cc506e41cc68bb2bc4d55529dd9f4751aa1005"
-    },
-    {
       "path": "THIRD_PARTY_NOTICES.txt",
-      "bytes": 5700,
-      "sha256": "b808207e81a0a0686e86b5772984a6319dfdaca7a5cc417bab15aed0ba4f480e"
+      "bytes": 5916,
+      "sha256": "284d162f1dfbd1ab22edd1f206dfafe58cab70980d97d7097571af76c81647ed"
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 33537,
-      "sha256": "cfc20f6afb6fae4da5a640c8126b529ea0c66ee28d404e7a988b8f685acbfe61"
+      "bytes": 33940,
+      "sha256": "741eae8855baba007a24efb8ac65a1619ed755706849146e3ce107950c4a835e"
     },
     {
       "path": "v72.js",
@@ -132,44 +142,14 @@
       "sha256": "742cfdf902c0dd4ec5bc1f76112fcc6adcfb4a923aee65e09034c06565c29145"
     },
     {
-      "path": "vendor/ocr/core/tesseract-core-lstm.wasm.js",
-      "bytes": 3896484,
-      "sha256": "eef5f8b2f8e20e150680b20adaec4a60babafee3adbe8a94583c81fee46e8680"
+      "path": "weapon-comparison.css",
+      "bytes": 8580,
+      "sha256": "79dd2901ff2c6da9edf1a0ed917cbe15d43d0e5ff5bd37140c65063f4f641dc9"
     },
     {
-      "path": "vendor/ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js",
-      "bytes": 3905767,
-      "sha256": "861a536cf9ef8e63cb644d57bab39c388f37f7d6b6f60024b741c5f6b39a59b3"
-    },
-    {
-      "path": "vendor/ocr/core/tesseract-core-relaxedsimd.wasm.js",
-      "bytes": 4697227,
-      "sha256": "843074aa5bad1cc6421b74a86201768ced9f244795e4d81435435a61a40ce535"
-    },
-    {
-      "path": "vendor/ocr/core/tesseract-core-simd-lstm.wasm.js",
-      "bytes": 3899472,
-      "sha256": "c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38"
-    },
-    {
-      "path": "vendor/ocr/core/tesseract-core-simd.wasm.js",
-      "bytes": 4690932,
-      "sha256": "6b61ef4e911b5cf57e656bbfe983d6e2b3711a02dd164154ddda064566e8e09d"
-    },
-    {
-      "path": "vendor/ocr/core/tesseract-core.wasm.js",
-      "bytes": 4687944,
-      "sha256": "0bc6ce3e5fbbd0cd89706cf2fd70960e3372f4f01ee24265b26990808aaeb286"
-    },
-    {
-      "path": "vendor/ocr/lang/chi_sim.traineddata.gz",
-      "bytes": 1718768,
-      "sha256": "b8a23f10c7de500891eb458a8adc9cc58ab7f242f08b7d149f5e9aea4ad5db7c"
-    },
-    {
-      "path": "vendor/ocr/lang/eng.traineddata.gz",
-      "bytes": 2952873,
-      "sha256": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+      "path": "weapon-comparison.js",
+      "bytes": 6510,
+      "sha256": "703695dbdd5442291c8e0b07223ef630dafd4f92e0989c9b6f6c263296023eda"
     },
     {
       "path": "vendor/ocr/LICENSE-core",
@@ -212,14 +192,49 @@
       "sha256": "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"
     },
     {
-      "path": "weapon-comparison.css",
-      "bytes": 8580,
-      "sha256": "79dd2901ff2c6da9edf1a0ed917cbe15d43d0e5ff5bd37140c65063f4f641dc9"
+      "path": "vendor/ocr/core/tesseract-core-lstm.wasm.js",
+      "bytes": 3896484,
+      "sha256": "eef5f8b2f8e20e150680b20adaec4a60babafee3adbe8a94583c81fee46e8680"
     },
     {
-      "path": "weapon-comparison.js",
-      "bytes": 6485,
-      "sha256": "3613e24effed2bc63a6d802e9458d3477e4d80844dbefdf1ec4fed604c8ec756"
+      "path": "vendor/ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js",
+      "bytes": 3905767,
+      "sha256": "861a536cf9ef8e63cb644d57bab39c388f37f7d6b6f60024b741c5f6b39a59b3"
+    },
+    {
+      "path": "vendor/ocr/core/tesseract-core-relaxedsimd.wasm.js",
+      "bytes": 4697227,
+      "sha256": "843074aa5bad1cc6421b74a86201768ced9f244795e4d81435435a61a40ce535"
+    },
+    {
+      "path": "vendor/ocr/core/tesseract-core-simd-lstm.wasm.js",
+      "bytes": 3899472,
+      "sha256": "c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38"
+    },
+    {
+      "path": "vendor/ocr/core/tesseract-core-simd.wasm.js",
+      "bytes": 4690932,
+      "sha256": "6b61ef4e911b5cf57e656bbfe983d6e2b3711a02dd164154ddda064566e8e09d"
+    },
+    {
+      "path": "vendor/ocr/core/tesseract-core.wasm.js",
+      "bytes": 4687944,
+      "sha256": "0bc6ce3e5fbbd0cd89706cf2fd70960e3372f4f01ee24265b26990808aaeb286"
+    },
+    {
+      "path": "vendor/ocr/lang/chi_sim.traineddata.gz",
+      "bytes": 1718768,
+      "sha256": "b8a23f10c7de500891eb458a8adc9cc58ab7f242f08b7d149f5e9aea4ad5db7c"
+    },
+    {
+      "path": "vendor/ocr/lang/eng.traineddata.gz",
+      "bytes": 2952873,
+      "sha256": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+    },
+    {
+      "path": "teyvat-offline.zip",
+      "bytes": 14975761,
+      "sha256": "17bbd32bb5fa34b074291935a632b851d5ef2511bd59582be756bb06868a4cb5"
     }
   ]
 }

@@ -89,6 +89,11 @@
     if(!values) throw new Error('没有该角色等级的基础数据，请选择数据中列出的等级。');
     return Object.fromEntries(c.stats.keys.map((k,i)=>[k,values[i]]));
   }
+  function configuredStats(c,config) {
+    const equipped=config.equippedCharacter;
+    if(equipped?.character===c.key&&String(equipped.level)===String(config.level))return equipped.stats;
+    return getStats(c,config.level||90);
+  }
   function talentFor(c,config) {
     const result={},levels={};
     for(const k of ['a','e','q']) {
@@ -99,17 +104,18 @@
     }
     result.talentLevel=levels; return result;
   }
-  function getWeapon(config,c) {
+  function getWeapon(config,c,maximumLevel=false) {
     if(config.weapon==='custom') return {name:'自定义武器',type:c.weapon,base:num(config.customWeapon?.base,510),bonusKey:config.customWeapon?.bonusKey||'none',bonus:num(config.customWeapon?.bonus),refine:config.refine||1};
     const w=DATA.weapons.find(w=>w.name===config.weapon && w.type===c.weapon);
     if(!w) throw new Error('武器与角色武器类型不匹配。');
-    const level=w.maxLevel||90;
-    return {...w,level,base:w.rawStats?.baseAtk??w.attr.atk[String(level)],bonusKey:w.rawStats?.bonusKey??w.attr.bonusKey,bonus:w.rawStats?.bonus??w.attr.bonusData?.[String(level)]??0,refine:config.refine||1};
+    const level=w.maxLevel||90, equipped=config.equippedWeapon;
+    const selected=!maximumLevel&&equipped?.name===w.name?equipped:null;
+    return {...w,level:selected?.level??level,base:selected?.base??w.rawStats?.baseAtk??w.attr.atk[String(level)],bonusKey:w.rawStats?.bonusKey??w.attr.bonusKey,bonus:selected?.bonus??w.rawStats?.bonus??w.attr.bonusData?.[String(level)]??0,refine:config.refine||1};
   }
   function rollUnits(config,normalized=true) {
     const raw={...(config.customUnits|| (config.rollQuality==='max'?MAX_ROLLS:ROLLS))};
     if(!normalized||config.normalizedBudget===false)return raw;
-    const c=character(config.character),base=getStats(c,90),w=getWeapon(config,c);
+    const c=character(config.character),base=getStats(c,90),w=getWeapon(config,c,true);
     return {...raw,atkPlus:(base.atkBase+w.base)*raw.atkPct/100,hpPlus:base.hpBase*raw.hpPct/100,defPlus:base.defBase*raw.defPct/100};
   }
   function rollCosts(config) {const raw=rollUnits(config,false),normalized=rollUnits(config,true);return Object.fromEntries(Object.keys(raw).map(k=>[k,raw[k]/normalized[k]]));}
@@ -429,7 +435,7 @@
   function formulaStatParts(attr){return Object.fromEntries(PART_KEYS.map(key=>{const s=attr[key];return [key,{base:s.base,pct:s.pct,plus:s.plus,value:calc(s)}];}));}
   function actualFormulaKey(key,element,team=false){return key==='nativeDmg'?'dmg_'+element:team&&key==='dmg'?'allDmg':key;}
   function createAttr(config,c,w,rolls={},panel=null,mains=config.mains,ledger=null) {
-    const base=getStats(c,config.level||90),attr={};
+    const base=configuredStats(c,config),attr={};
     for(const k of PART_KEYS)attr[k]=new Stat(k==='shield'?100:0);
     attr.atk.base=base.atkBase+w.base;attr.hp.base=base.hpBase;attr.def.base=base.defBase;
     attr.cpct.base=5;attr.cdmg.base=50;attr.recharge.base=100;
@@ -1065,7 +1071,7 @@
   }
   // Seed every main-stat key before accumulation, including all seven elemental goblets.
   function artifactMainStats(mains){const stats=Object.fromEntries([...Object.keys(ROLLS),...Object.keys(MAIN)].map(k=>[k,0]));stats.hpPlus=4780;stats.atkPlus=311;for(const k of Object.values(mains||{}))if(MAIN[k])stats[k]+=MAIN[k];return stats;}
-  global.GEngine={ELEMENT,WEAPON,ROLLS,MAX_ROLLS,MAIN,LABELS,TRANSFORM,SPECIAL,character,getStats,getWeapon,talentFor,calc,Stat,defaultConfig,defaultRotation,outOfCombatPanel,resolveDetail,rollUnits,rollCosts,
+  global.GEngine={ELEMENT,WEAPON,ROLLS,MAX_ROLLS,MAIN,LABELS,TRANSFORM,SPECIAL,character,getStats,configuredStats,getWeapon,talentFor,calc,Stat,defaultConfig,defaultRotation,outOfCombatPanel,resolveDetail,rollUnits,rollCosts,
     selfBuffs,buffList,weaponBuffs,artifactBuffs,createAttr,add,buffAllowed,isDamageDetail,isTeamBuff,constellationAllows,paramsFor,prepare,optimize,effectiveKeys,marginal,resistance,levelMultiplier,specialFactor,specialUncrit,indirectExpected,distributeRolls,capacity,panelValues,artifactMainStats,stateFields,STATE_FIELDS,hasFlatBuffs:config=>global.GTeam?.hasFlatBuffs(config)||global.GCharacterFixes?.hasFlat(config)||config.weapon==='裁叶萃光'||config.sets?.some(s=>s.name==='昔时之歌'&&s.count>=4)};
   if(typeof module!=='undefined')module.exports=global.GEngine;
   if(typeof require==='function'&&!global.GResident)require('./resident-panel.js');

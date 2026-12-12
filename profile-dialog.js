@@ -1,0 +1,294 @@
+(function (global) {
+  'use strict';
+  const P = global.GProfiles;
+  const E = global.GEngine;
+  const relay = 'https://genshin-stat-lab-nian.xiningyang602.chatgpt.site';
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const number = value => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 3 });
+  const date = time => new Date(time).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai' });
+
+  function gearValue(key, value) {
+    return escape(E.LABELS[key]) + ' ' + number(value) + (P.isPercent(key) ? '%' : '');
+  }
+
+  function piecesList(pieces) {
+    if (!Array.isArray(pieces) || !pieces.length) return '';
+    return '<div class="profile-pieces">' + pieces.map(piece => '<div class="profile-piece"><strong>' +
+      escape(piece.label) + ' · +' + escape(piece.level) + '</strong><small>' + escape(piece.set) + '</small><span>' +
+      gearValue(piece.main.key, piece.main.value) + '</span><small>' + Object.entries(piece.subs || {}).map(([key, value]) => gearValue(key, value)).join(' · ') + '</small></div>').join('') + '</div>';
+  }
+
+  function snapshotLine(panel) {
+    const labels = { hp: '生命', atk: '攻击', def: '防御', mastery: '精通', cpct: '暴率', cdmg: '暴伤', recharge: '充能' };
+    if (!panel || !Object.keys(panel).length) return '';
+    return '<p class="profile-muted">公开展示面板 · ' + Object.entries(labels).filter(([key]) => Number.isFinite(panel[key]))
+      .map(([key, label]) => label + ' ' + number(panel[key]) + (['cpct', 'cdmg', 'recharge'].includes(key) ? '%' : '')).join('　') + '</p>';
+  }
+
+  function mount({ getConfig, normalize, apply, download, toast, canApply }) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'profile-dialog';
+    dialog.setAttribute('aria-labelledby', 'profile-dialog-title');
+    document.body.append(dialog);
+    const state = { uid: '', profile: null, selected: 0, error: '', message: '', controller: null, deleteId: '', viewId: '', tab: 'saved' };
+    const cache = new Map();
+    let lastTrigger;
+
+    function savedList() {
+      try { return P.records(localStorage); }
+      catch { state.error = '浏览器当前无法读取本地档案。'; return []; }
+    }
+
+    function render() {
+      const records = savedList();
+      const avatar = state.profile?.avatars[state.selected];
+      const current = getConfig();
+      const sourceLink = P.uidPattern.test(state.uid) ? `<a href="https://enka.network/api/uid/${state.uid}/" target="_blank" rel="noopener noreferrer">打开 Enka 原始数据</a>` : '';
+      dialog.innerHTML = `
+        <div class="profile-heading">
+          <h2 id="profile-dialog-title">角色档案</h2>
+          <button type="button" class="soft-btn" data-profile-action="close" aria-label="关闭角色档案">关闭</button>
+        </div>
+        <div class="profile-tabs" aria-label="档案页面">
+          <button type="button" class="soft-btn" data-profile-action="saved" aria-pressed="${state.tab === 'saved'}">已保存${records.length ? `（${records.length}）` : ''}</button>
+          <button type="button" class="soft-btn" data-profile-action="uid" aria-pressed="${state.tab === 'uid'}">通过 UID 导入</button>
+        </div>
+        ${state.error ? `<p class="profile-error" role="alert">${escape(state.error)}</p>` : ''}
+        ${state.message ? `<p class="profile-muted" role="status">${escape(state.message)}</p>` : ''}
+        ${state.tab === 'uid' ? `
+          <form class="profile-form" data-profile-form="uid">
+            <div class="field">
+              <label for="profile-uid">原神 UID</label>
+              <input id="profile-uid" name="uid" type="text" inputmode="numeric" autocomplete="off" maxlength="10" value="${escape(state.uid)}"${state.controller ? ' readonly' : ''} required>
+            </div>
+            <button type="submit" class="primary"${state.controller ? ' disabled' : ''}>${state.controller ? '查询中…' : '查询展示角色'}</button>
+          </form>
+          <p class="profile-muted">先在游戏名片放入角色并打开「显示角色详情」。查询会将 UID 发给 Enka.Network。</p>
+          <details class="profile-json"><summary>用公开面板 JSON 导入</summary>
+            <div class="profile-buttons">${sourceLink}<button class="soft-btn" type="button" data-profile-action="open-json">选择 JSON 文件</button></div>
+          </details>
+          <input type="file" class="hidden" id="profile-json-file" accept=".json,application/json">
+          ${avatar ? `<div class="profile-showcase">
+            <div class="field"><label for="profile-character">展示角色</label>
+              <select id="profile-character">${state.profile.avatars.map((entry, index) => `<option value="${index}"${index === state.selected ? ' selected' : ''}>${escape(entry.name)}</option>`).join('')}</select>
+            </div>
+            <h3>${escape(avatar.name)}${Number.isFinite(avatar.level) ? ' · ' + avatar.level + '级' : ''}${Number.isInteger(avatar.cons) ? ' · ' + avatar.cons + '命' : ''}</h3>
+            ${avatar.weapon ? `<p>${escape(avatar.weapon.name)} · ${avatar.weapon.level}级 · 精${avatar.weapon.refinement} · 培养天赋 ${Object.values(avatar.talents).map(n => Number.isFinite(n) ? n : '—').join('/')}</p>` : ''}
+            ${snapshotLine(avatar.panel)}
+            ${piecesList(avatar.pieces)}
+            ${avatar.pieces.some(piece => piece.approximate) ? '<p class="profile-muted">部分词条采用公开接口显示值。</p>' : ''}
+            ${avatar.issues.length ? `<p class="profile-muted">${escape(avatar.issues.join(' '))}</p>` : ''}
+            <button class="primary" type="button" data-profile-action="save-profile">${avatar.input ? '保存并载入词条收益' : '保存供查阅'}</button>
+          </div>` : ''}
+        ` : `
+          <form class="profile-form" data-profile-form="save">
+            <div class="field">
+              <label for="profile-name">档案名称</label>
+              <input id="profile-name" name="name" type="text" maxlength="80" placeholder="${escape(current.character)}">
+            </div>
+            <button type="submit" class="primary">保存当前配置</button>
+          </form>
+          <p class="profile-muted">档案随当前浏览器保存。换设备可导出备份后再导入。</p>
+          <div class="profile-buttons">
+            <button type="button" class="soft-btn" data-profile-action="backup"${records.length ? '' : ' disabled'}>导出档案备份</button>
+            <button type="button" class="soft-btn" data-profile-action="restore">导入档案备份</button>
+          </div>
+          <input type="file" class="hidden" id="profile-backup-file" accept=".json,application/json">
+          ${records.length ? '<ul class="profile-records">' + records.map(record => recordRow(record)).join('') + '</ul>' : '<p class="profile-muted">暂无已保存的档案。</p>'}
+        `}`;
+    }
+
+    function recordRow(record) {
+      const config = record.config;
+      const preview = record.preview || (config?.artifactInputSource === P.source ? config.profileEquipment : null);
+      const id = escape(record.id);
+      const character = config?.character || preview?.name || '';
+      const weapon = config?.weapon || preview?.weapon?.name || '';
+      const team = config?.teammates?.filter(entry => entry.character).map(entry => entry.character).join('、');
+      const meta = [character, weapon, team, date(record.savedAt)].filter(Boolean).map(escape).join(' · ');
+      return `<li class="profile-record">
+        <div><strong>${escape(record.name)}</strong><small>${meta}</small></div>
+        <div class="profile-buttons">
+          ${config ? `<button type="button" class="primary" data-profile-action="load" data-id="${id}">载入</button>` : ''}
+          ${preview ? `<button type="button" class="soft-btn" data-profile-action="view" data-id="${id}" aria-expanded="${state.viewId === record.id}">装备</button>` : ''}
+          <button type="button" class="soft-btn" data-profile-action="delete" data-id="${id}" aria-label="删除${escape(record.name)}">删除</button>
+        </div>
+        ${state.deleteId === record.id ? `<div class="profile-record-detail profile-buttons">删除此档案？<button type="button" class="soft-btn" data-profile-action="confirm-delete" data-id="${id}">确认删除</button><button type="button" class="soft-btn" data-profile-action="cancel-delete">取消</button></div>` : ''}
+        ${preview && state.viewId === record.id ? `<div class="profile-record-detail">${snapshotLine(preview.panel)}${piecesList(preview.pieces)}</div>` : ''}
+      </li>`;
+    }
+
+    function showProfile(payload, uid) {
+      state.profile = P.decode(payload, uid);
+      state.uid = state.profile.uid;
+      state.selected = Math.max(0, state.profile.avatars.findIndex(avatar => avatar.name === getConfig().character));
+    }
+
+    async function lookup(uid) {
+      state.message = '';
+      state.error = '';
+      state.profile = null;
+      state.uid = uid.trim();
+      if (!P.uidPattern.test(state.uid)) { state.error = '请输入有效的 9 位或 10 位 UID。'; render(); return; }
+      const requestedUid = state.uid;
+      const cached = cache.get(requestedUid);
+      if (cached?.expires > Date.now()) {
+        try { showProfile(cached.payload, requestedUid); } catch (error) { state.error = error.message; }
+        render();
+        return;
+      }
+      if (location.protocol === 'file:') { state.error = '离线包可使用下方的 JSON 导入。在线查询请打开网页版。'; render(); return; }
+      const controller = new AbortController();
+      state.controller = controller;
+      render();
+      const timeout = setTimeout(() => controller.abort('timeout'), 15000);
+      try {
+        const local = /^genshin-stat-lab-nian\.[\w-]+\.chatgpt\.site$/.test(location.hostname) || ['localhost', '127.0.0.1'].includes(location.hostname);
+        const response = await fetch(`${local ? '' : relay}/api/profile/${requestedUid}`, { credentials: 'omit', signal: controller.signal });
+        if (response.status === 404) throw Error('找不到这个公开展示，请核对 UID 和游戏名片的展示设置。');
+        if (response.status === 429) throw Error('查询暂时繁忙，请稍后重试。');
+        if (!response.ok) throw Error('公开面板服务暂时不可用。可稍后重试，或用 JSON 导入。');
+        const payload = await response.json();
+        const age = Math.max(0, Date.now() - (Number(payload.fetchedAt) || Date.now()));
+        const ttl = Math.max(0, Math.min(300, Number(payload.ttl) || 45) * 1000 - age);
+        if (cache.size >= 8) cache.delete(cache.keys().next().value);
+        cache.set(requestedUid, { expires: Date.now() + ttl, payload });
+        if (state.controller === controller) showProfile(payload, requestedUid);
+      } catch (error) {
+        if (controller.signal.reason !== 'close') state.error = controller.signal.aborted ? '查询超时，请稍后重试。' : error instanceof TypeError ? '连不上面板服务。可稍后重试，或用 JSON 导入。' : error.message;
+      } finally {
+        clearTimeout(timeout);
+        if (state.controller === controller) {
+          state.controller = null;
+          if (dialog.open) render();
+        }
+      }
+    }
+
+    function adopt(config) {
+      if (!canApply()) throw Error('当前正在计算或识别截图，请等待结束后载入。');
+      apply(config);
+      dialog.close();
+      toast('配置已载入词条收益');
+    }
+
+    function saveProfile() {
+      const avatar = state.profile?.avatars[state.selected];
+      if (!avatar) return;
+      const config = avatar.input ? normalize(P.configFor(state.profile, avatar, getConfig())) : null;
+      if (config && !canApply()) throw Error('当前正在计算或识别截图，请等待结束后载入。');
+      const preview = config ? null : { name: avatar.name, weapon: avatar.weapon, pieces: avatar.pieces, panel: avatar.panel };
+      P.save(localStorage, avatar.name + ' · UID ' + state.profile.uid, config, preview);
+      if (config) { adopt(config); toast('角色档案已保存并载入'); return; }
+      state.tab = 'saved';
+      state.message = '展示已保存供查阅。';
+      render();
+    }
+
+    function importBackup(payload) {
+      if (payload?.schema !== P.archiveSchema || !Array.isArray(payload.records) || payload.records.length > 500) throw Error('请选择从角色档案导出的备份。');
+      const records = payload.records.map(record => {
+        const config = record?.config ? normalize(record.config) : null;
+        const preview = record?.preview;
+        const validPreview = preview && typeof preview.name === 'string' && Array.isArray(preview.pieces) && preview.pieces.length <= 5 &&
+          preview.pieces.every(piece => piece?.main && typeof piece.main.key === 'string' && Number.isFinite(piece.main.value));
+        if (!config && !validPreview) throw Error('备份里有无效档案。');
+        return { name: record.name, config, preview: validPreview ? preview : null, savedAt: Number.isFinite(record.savedAt) ? record.savedAt : Date.now() };
+      });
+      const existing = savedList();
+      let added = 0;
+      for (const record of records) {
+        if (existing.some(item => item.name === record.name && item.savedAt === record.savedAt)) continue;
+        existing.push(P.save(localStorage, record.name, record.config, record.preview, record.savedAt));
+        added++;
+      }
+      state.message = added ? `已导入 ${added} 份档案。` : '备份中的档案已经保存。';
+    }
+
+    dialog.addEventListener('submit', event => {
+      event.preventDefault();
+      const inputs = new FormData(event.target);
+      if (event.target.dataset.profileForm === 'uid') { if (!state.controller) lookup(inputs.get('uid')); return; }
+      try {
+        const config = normalize(getConfig());
+        P.save(localStorage, inputs.get('name').trim(), config, null);
+        state.error = '';
+        state.message = '当前配置已保存。';
+      } catch (error) { state.error = storageError(error); }
+      render();
+    });
+
+    dialog.addEventListener('change', async event => {
+      const field = event.target;
+      if (field.id === 'profile-character') {
+        state.selected = Number(field.value);
+        render();
+        dialog.querySelector('#profile-character')?.focus();
+        return;
+      }
+      if (!['profile-json-file', 'profile-backup-file'].includes(field.id) || !field.files[0]) return;
+      try {
+        if (field.files[0].size > 5000000) throw Error('JSON 文件过大。');
+        const payload = JSON.parse(await field.files[0].text());
+        state.error = '';
+        state.message = '';
+        if (field.id === 'profile-json-file') { showProfile(payload); state.tab = 'uid'; }
+        else importBackup(payload);
+      } catch (error) { state.error = error instanceof SyntaxError ? '无法读取此 JSON 文件。' : storageError(error); }
+      if (dialog.open) render();
+    });
+
+    dialog.addEventListener('input', event => {
+      if (event.target.id === 'profile-uid') state.uid = event.target.value;
+    });
+
+    dialog.addEventListener('click', event => {
+      const button = event.target.closest('button[data-profile-action]');
+      if (!button) return;
+      const action = button.dataset.profileAction;
+      const id = button.dataset.id;
+      try {
+        if (action === 'close') { dialog.close(); return; }
+        if (action === 'backup') { download('原神角色档案备份.json', JSON.stringify({ schema: P.archiveSchema, records: savedList() }, null, 2)); return; }
+        if (action === 'restore') { dialog.querySelector('#profile-backup-file').click(); return; }
+        if (action === 'open-json') { dialog.querySelector('#profile-json-file').click(); return; }
+        state.error = '';
+        state.message = '';
+        if (action === 'load') { const record = savedList().find(entry => entry.id === id); if (record?.config) adopt(normalize(record.config)); return; }
+        if (action === 'save-profile') { saveProfile(); return; }
+        if (action === 'view') state.viewId = state.viewId === id ? '' : id;
+        if (action === 'delete') state.deleteId = id;
+        if (action === 'cancel-delete') state.deleteId = '';
+        if (action === 'confirm-delete') { P.remove(localStorage, id); state.deleteId = ''; }
+        if (action === 'saved' || action === 'uid') state.tab = action;
+      } catch (error) { state.error = storageError(error); }
+      render();
+      if (action === 'uid') dialog.querySelector('#profile-uid')?.focus();
+    });
+
+    function storageError(error) {
+      return ['QuotaExceededError', 'SecurityError'].includes(error.name) ? '浏览器无法写入档案。请检查可用空间及网站存储权限。' : error.message;
+    }
+
+    dialog.addEventListener('close', () => {
+      state.controller?.abort('close');
+      state.controller = null;
+      state.deleteId = '';
+      (lastTrigger?.isConnected ? lastTrigger : document.querySelector('[data-action="profiles"]'))?.focus();
+    });
+
+    return {
+      open(trigger) {
+        lastTrigger = trigger;
+        state.error = '';
+        state.message = '';
+        state.tab = savedList().length ? 'saved' : 'uid';
+        render();
+        dialog.showModal();
+        if (state.tab === 'uid') dialog.querySelector('#profile-uid')?.focus();
+      },
+    };
+  }
+
+  global.GProfileDialog = { mount, piecesList };
+})(globalThis);

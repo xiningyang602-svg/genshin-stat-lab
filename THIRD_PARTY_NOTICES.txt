@@ -2,6 +2,8 @@ Character talent numbers, weapon/artifact data and character formula functions a
 https://github.com/yoimiya-kokomi/miao-plugin
 Pinned commit: c9fe416ea8d22140101a33246dc380a140e7e068
 
+Public UID lookup uses Enka.Network Showcase data. Game identifiers and scaling tables for the import are derived from https://github.com/EnkaNetwork/API-docs/tree/9d65ef057a72afdc2f66f93fc793af5faf21e23f/store/gi.
+
 MIT License
 
 Copyright (c) 2023 Yoimiya
