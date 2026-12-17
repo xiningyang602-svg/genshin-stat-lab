@@ -56,15 +56,17 @@
     if(out.rotation.length>160||out.teammates.length>3||out.contributors.length>3||out.teamRows.length>100)throw new Error('配置中的技能项、队友或增益过多。');
     out.teammates=Array.from(out.teammates,t=>t??{});
     for(const t of out.teammates)if(t?.character&&!E.character(t.character))throw new Error('配置含未知队友。');
-    if(out.equippedCharacter){
-      const s=out.equippedCharacter.stats;
-      const validKeys=new Set(['hpBase','atkBase','defBase',...Object.keys(E.ROLLS),...Object.keys(E.MAIN)]);
-      if(out.equippedCharacter.character!==out.character||String(out.equippedCharacter.level)!==String(out.level)||!s||
-        ['hpBase','atkBase','defBase'].some(key=>!(s[key]>0))||Object.entries(s).some(([key,n])=>!validKeys.has(key)||typeof n!=='number'||n<0))throw new Error('导入的角色基础属性无效。');
-    }
-    if(out.equippedWeapon){
-      const w=out.equippedWeapon,model=D.weapons.find(weapon=>weapon.name===out.weapon);
-      if(!model||w.name!==out.weapon||!Number.isInteger(w.level)||w.level<1||w.level>(model.maxLevel||90)||!(w.base>0)||!Number.isFinite(w.bonus)||w.bonus<0)throw new Error('导入的武器等级或属性无效。');
+    for(const actor of [out,...out.teammates]){
+      if(actor.equippedCharacter){
+        const s=actor.equippedCharacter.stats;
+        const validKeys=new Set(['hpBase','atkBase','defBase',...Object.keys(E.ROLLS),...Object.keys(E.MAIN)]);
+        if(actor.equippedCharacter.character!==actor.character||String(actor.equippedCharacter.level)!==String(actor.level)||!s||
+          ['hpBase','atkBase','defBase'].some(key=>!(s[key]>0))||Object.entries(s).some(([key,n])=>!validKeys.has(key)||typeof n!=='number'||n<0))throw new Error('导入的角色基础属性无效。');
+      }
+      if(actor.equippedWeapon){
+        const w=actor.equippedWeapon,model=D.weapons.find(weapon=>weapon.name===actor.weapon);
+        if(!model||w.name!==actor.weapon||!Number.isInteger(w.level)||w.level<1||w.level>(model.maxLevel||90)||!Number.isFinite(w.base)||w.base<=0||!Number.isFinite(w.bonus)||w.bonus<0)throw new Error('导入的武器等级或属性无效。');
+      }
     }
     out.minRecharge={solo:100,team:100};out.reservedRechargeRolls={solo:0,team:0};
     return out;
@@ -383,14 +385,33 @@
     focusTeamSlot(expandedTeamSlot===index?-1:index);
   });
 
+  function replaceMember(slot,mate){
+    while(config.teammates.length<slot)config.teammates.push({});
+    config.teammates[slot]=mate;
+    if(config.axisSettings?.teammates)delete config.axisSettings.teammates[slot];
+    for(const key of invalidInputs.keys())if(key.startsWith('teammates.'+slot+'.'))invalidInputs.delete(key);
+    const names=[config.character,...config.teammates.map(t=>t.character)];
+    for(const t of config.teammates)if(t.buffTarget&&(!names.includes(t.buffTarget)||t.buffTarget===t.character))t.buffTarget=config.character;
+    for(const row of config.rotation||[])if(row.teamState?.teammates)delete row.teamState.teammates[slot];
+    if(config.singleTeamState?.teammates)delete config.singleTeamState.teammates[slot];
+  }
+  function applyMember(slot,mate,notice){
+    if(!Number.isInteger(slot)||slot<0||slot>2)throw Error('队友位置无效。');
+    replaceMember(slot,mate);
+    expandedTeamSlot=slot;
+    markDirty();render();
+    toast(mate.character+' 已加入队友 '+(slot+1)+(notice?'。'+notice:''));
+    requestAnimationFrame(()=>focusTeamSlot(slot));
+  }
   function teammatesCard() {
     const full=config.supportMode==='full';let ctx=config;try{if(activeMetric())ctx=M.configFor(config,activeMetric());}catch{}
     const current=window.GSupport.preset(copy(ctx));let slots='';
     for(let i=0;i<3;i++) {
       const t=(full?current.teammates:config.teammates)?.[i]||{},c=E.character(t.character);
-      slots+='<section class="team-slot" id="team-panel-'+i+'" aria-label="队友 '+(i+1)+'配置"'+(expandedTeamSlot===i?'':' hidden')+'><div class="team-slot-body"><div class="field"><select aria-label="队友 '+(i+1)+'角色" data-path="teammates.'+i+'.character">'+optionsHTML(Guides.teammateOptions(config.character,{selected:t.character}),t.character||'')+'</select></div>';
+      slots+='<section class="team-slot" id="team-panel-'+i+'" aria-label="队友 '+(i+1)+'配置"'+(expandedTeamSlot===i?'':' hidden')+'><div class="team-slot-body"><div class="field member-source"><select aria-label="队友 '+(i+1)+'角色" data-path="teammates.'+i+'.character">'+optionsHTML(Guides.teammateOptions(config.character,{selected:t.character}),t.character||'')+'</select><button type="button" class="soft-btn" data-action="pick-member" data-slot="'+i+'" aria-haspopup="dialog" aria-label="从档案选择队友 '+(i+1)+'">从档案选择</button></div>';
+      if(c&&t.level)slots+='<p class="help">档案载入 · '+esc(t.level)+'级 · '+esc(t.set==='none'?'无四件套':t.set)+'。'+(config.supportPanelMode==='combat'?'请核对实战面板。':'请核对常驻属性，更换装备后需同步调整。')+'</p>';
       if(c) {
-        slots+='<div class="fields" style="margin-top:8px">'+field('命座','teammates.'+i+'.cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+field('精炼','teammates.'+i+'.refine','number',{numeric:true,options:[1,2,3,4,5].map(n=>[n,n])})+field('武器（90级）','teammates.'+i+'.weapon','text',{wide:true,options:Guides.weaponOptions(c.key)})+'</div>'+
+        slots+='<div class="fields" style="margin-top:8px">'+field('命座','teammates.'+i+'.cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+field('精炼','teammates.'+i+'.refine','number',{numeric:true,options:[1,2,3,4,5].map(n=>[n,n])})+field('武器（'+(t.equippedWeapon?.level||90)+'级）','teammates.'+i+'.weapon','text',{wide:true,options:Guides.weaponOptions(c.key)})+'</div>'+
           '<div style="margin-top:8px">'+talentFields(i)+'</div>'+
           '<div class="fields" style="margin-top:8px">'+(window.GTeam?.supportInputs(t,full||config.supportPanelMode==='base'?current:undefined)||[]).map(k=>field((config.supportPanelMode==='base'?'单人常驻':'增益计算时')+({atk:'攻击力',hp:'生命值',def:'防御力',mastery:'元素精通',cpct:'暴击率 %',recharge:'充能效率 %'})[k],'teammates.'+i+'.panel.'+k,'number',{placeholder:config.supportPanelMode==='base'?'不含队友、共鸣、临时效果':'填写实际值'})).join('')+field('队友套装','teammates.'+i+'.set','text',{wide:true,options:Guides.artifactOptions(c.key,{support:true})})+'</div>'+supportInputOptions(t,current,i)+
           (config.character==='奈芙尔'&&c.key==='妮露'?field('金杯天赋 · 100元素精通','teammates.'+i+'.nilouGoldenEmMode','text',{wide:true,value:window.GSupport.nilouGoldenState(current,t).mode,options:[['off','不触发'],['on','触发']],help:'独立选择，默认不触发；触发时全队精通+100（10秒）。'}):'')+
@@ -1245,10 +1266,9 @@
         if(el.checked&&!get(target))set(target,{teammates:Object.fromEntries((config.teammates||[]).map((t,i)=>[i,Object.fromEntries(['castE','castQ','characterActive','weaponActive','setActive'].map(k=>[k,!!t[k]]))]))});
       }
       if(/^teammates\.\d\.character$/.test(path)){
-        const i=Number(path.split('.')[1]),key=el.value;config.teammates[i]=key?{character:key,cons:0,weapon:'',refine:1,talents:{a:key==='瓦列里'?10:1,e:10,q:10},panel:{},premod:{},set:'none',stacks:'',resources:'',weaponStacks:0,projectionCasts:1,projectionTimingVerified:false,uptime:100,mode:key==='申鹤'?'tap':key==='哥伦比娅'?'lunarCharged':key==='奥黛塔'?'stellarConduct':key==='米提亚'?'steady':'',element:'',castE:false,castQ:false,characterActive:false,weaponActive:false,setActive:false,homework:false,manualVerified:false}:{};
-        if(config.axisSettings?.teammates)delete config.axisSettings.teammates[i];
+        replaceMember(Number(path.split('.')[1]),P.defaultMember(el.value));
       }
-      if(/^teammates\.\d\.character$/.test(path)){const names=[config.character,...config.teammates.map(t=>t.character)];for(const t of config.teammates)if(t.buffTarget&&(!names.includes(t.buffTarget)||t.buffTarget===t.character))t.buffTarget=config.character;}
+      if(/^teammates\.\d\.weapon$/.test(path))delete config.teammates[Number(path.split('.')[1])].equippedWeapon;
       if(path==='setChoice')config.sets=el.value==='two'?[{name:'',count:2},{name:'',count:2}]:[];
       markDirty();if(el.tagName==='SELECT'||el.type==='checkbox'||el.dataset.talentUplift!==undefined||path.startsWith('metricSettings.')||path.startsWith('axisSettings.'))render();
     }
@@ -1310,10 +1330,11 @@
       case 'example-panel':try{config.panel=window.GResident.forward(config);markDirty();render();toast('已填入无副词条的示例面板，请按你的实际面板修改');}catch(e){error=e.message;render();}break;
       case 'artifact-edit':changeSource('manual');break;
       case 'artifact-example':config.artifactPanel=P?.currentMainStats(config)||E.artifactMainStats(config.mains);markArtifactManual();markDirty();render();toast('已填入五件主词条合计，请按实际副属性修改');break;
+      case 'pick-member':
       case 'source-uid':
       case 'profiles':
-        profileDialog??=window.GProfileDialog.mount({getConfig:()=>copy(config),normalize:readConfig,apply:input=>loadConfiguration(input,true),download,toast,canApply:()=>!busy&&!ocr.busy});
-        profileDialog.open(button,button.dataset.action==='source-uid'?'uid':undefined);break;
+        profileDialog??=window.GProfileDialog.mount({getConfig:()=>copy(config),normalize:readConfig,apply:input=>loadConfiguration(input,true),applyMember,download,toast,canApply:()=>!busy&&!ocr.busy});
+        profileDialog.open(button,button.dataset.action==='source-uid'?'uid':undefined,button.dataset.action==='pick-member'?Number(button.dataset.slot):null);break;
       case 'export':download('原神词条配置-'+config.character+'.json',JSON.stringify({schema:'teyvat-stat-lab-v7',version:D.version,date:D.asOf,config},null,2));toast('配置已保存');break;
       case 'import':document.getElementById('config-file').click();break;
       case 'csv':{

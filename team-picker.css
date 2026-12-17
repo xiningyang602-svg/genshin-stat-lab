@@ -43,6 +43,31 @@
 .profile-identity { display:flex; align-items:center; gap:12px; min-width:0; }
 .profile-identity > div { min-width:0; }
 .profile-face { width:52px; height:52px; }
+.team-slots .field.member-source {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px;
+}
+.member-source > select { min-width:0; }
+.member-source > button { white-space:nowrap; color:var(--accent); }
+.profile-batch {
+  display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 16px;
+  border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:14px;
+}
+.profile-batch > small, .profile-batch details[open] { flex:1 0 100%; color:var(--muted); }
+.profile-batch summary { color:var(--accent); font-weight:600; cursor:pointer; padding:8px 0; }
+.profile-batch label { display:flex; align-items:center; gap:7px; min-height:36px; cursor:pointer; margin:0; }
+.profile-batch input[type="checkbox"] { width:17px; height:17px; flex:none; accent-color:var(--accent); }
+.profile-checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr)); gap:6px; }
+.profile-checks label { padding:6px; border-radius:10px; border:1px solid var(--line); color:var(--ink); }
+.profile-checks label:has(:checked) { background:var(--accent-wash); border-color:var(--slot-line); }
+.profile-checks img { flex:none; border-radius:8px; }
+.profile-checks small { display:block; font-size:11px; color:var(--muted); }
+.profile-dialog .profile-search {
+  width:100%; margin-top:12px; padding:10px 12px; border-radius:var(--control-radius);
+  border:1px solid var(--slot-line); color:var(--ink); background:var(--control-fill); font:inherit;
+}
+.profile-dialog .profile-record[hidden] { display:none; }
+.profile-dialog .profile-record > button { flex:none; white-space:nowrap; }
+.profile-dialog .profile-record > button:disabled { color:var(--muted); opacity:.75; }
 @media(max-width:480px){.profile-face{width:44px;height:44px;}.profile-identity{gap:9px;}}
 .team-picker .team-member:hover,
 .team-picker .team-member:focus-visible { border-color: var(--accent); background: var(--wash); }

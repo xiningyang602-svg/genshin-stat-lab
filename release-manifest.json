@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "67d500c68d46d4cc2b1115d9c823cff6bad89961",
+  "sourceCommit": "4685ca74f4376f13e979ab0648297b8c2bb4a3bb",
   "files": [
     {
       "path": "app.js",
-      "bytes": 156378,
-      "sha256": "27dfa389251b201202f870595edbfa1fb5188545747588ead0eab431dbd1a77e"
+      "bytes": 157475,
+      "sha256": "ab885309f49dceedd687cd9269c1493f4463f7071aa6b8f33484738dced6f816"
     },
     {
       "path": "appearance.css",
@@ -48,8 +48,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 2814,
-      "sha256": "aad5ad28a730a76137302de60911bee9bf3fb7d724cdc6b9179757e55d83fae1"
+      "bytes": 2804,
+      "sha256": "59a2a18bcce8e07a62621e576efb0d8837d59c299ce217653eafdf140413d998"
     },
     {
       "path": "mechanisms.js",
@@ -78,13 +78,13 @@
     },
     {
       "path": "profile-dialog.js",
-      "bytes": 21522,
-      "sha256": "4f8953eb2fa8adc1e0dac84fcf88c224264e3be01b63191d7764d0e67c717f76"
+      "bytes": 26993,
+      "sha256": "66b05a34c69a0977f41003ef927f97a62f3f7f53392f8e018c4fa500cb77d5de"
     },
     {
       "path": "profile-import.js",
-      "bytes": 15481,
-      "sha256": "6c95d311016cc0a012f6d80ce0b372d8fdb5f68cb32c7563e92c6e99d2fb0985"
+      "bytes": 20173,
+      "sha256": "355ab02cf46ceaa0754076a25795878f7d0873ab588722c39cb64f758c82b514"
     },
     {
       "path": "recommendations.js",
@@ -128,8 +128,8 @@
     },
     {
       "path": "support-panels.js",
-      "bytes": 24118,
-      "sha256": "d7fc435e80089e99ec1b9d1c6349039b1691c112aa9f0c20bef6990df161ef7f"
+      "bytes": 23949,
+      "sha256": "a8fdedd093421c7fb5dce8d8669c922786aefd8718eb3c7d7c355dca10a3ce67"
     },
     {
       "path": "support-presets.js",
@@ -138,18 +138,18 @@
     },
     {
       "path": "team-picker.css",
-      "bytes": 3331,
-      "sha256": "9b7995222793a734ed35480394698fe55ee36230837a1b27df355136fa7ef051"
+      "bytes": 5033,
+      "sha256": "d68f65786ce43113e4c9c136d8c253620002e0541be019eeeee5884fad9df71f"
     },
     {
       "path": "team.js",
-      "bytes": 66210,
-      "sha256": "8690c1aec4a004cda27374510594ab5400f7a309981c0998cc316a41271f442f"
+      "bytes": 65751,
+      "sha256": "43380d9f9d186ddea2c09ef16801e017ec8fbfd038624f96e7c8f574e9ab2127"
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 15345564,
-      "sha256": "4d95c152ba058eb4a28387c020aa98303c235ee043bbb60ec086750d14be5f51"
+      "bytes": 15349793,
+      "sha256": "9274934de52e0b29ac604772a4e82585adec885530c3a23807f912e1d7716930"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -158,8 +158,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 36934,
-      "sha256": "0e0ac381167efdceb87ef62c21b9a8157c2dae351a6666a2e446070445daa8ab"
+      "bytes": 37657,
+      "sha256": "5996eb9566578c5687bd85201d809bb07f3ece1dbb93121c03b2ad75f14b57b7"
     },
     {
       "path": "v72.js",

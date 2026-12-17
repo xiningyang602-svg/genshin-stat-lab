@@ -14,7 +14,7 @@
   const clone=o=>JSON.parse(JSON.stringify(o));
   const fieldNames={atk:'攻击力',hp:'生命值',def:'防御力',mastery:'元素精通',cpct:'暴击率',recharge:'充能效率'};
   const descriptions={
-    '班尼特':'Q增攻按90级角色+武器白字计算。C0需主C生命高于70%，C6火伤对所有武器类型生效。',
+    '班尼特':'Q增攻按角色与武器基础攻击力计算。C0需主C生命高于70%，C6火伤对所有武器类型生效。',
     '芙宁娜':'层数填实际气氛值，C0上限300、C1起上限400；不默认满气氛。',
     '枫原万叶':'填写可转化精通，设置实际扩散元素。C2前台200精通需Q领域。',
     '纳西妲':'Q精通分享动态比较主C与队友可转化精通；填写她的精通并设置蕴种印/激化条件。',
@@ -123,11 +123,11 @@
     if(hex)notes.push('魔导秘仪：'+hexCount+'名已完成课业的魔导角色');
     for(const {c,t} of members.slice(config._supportPanelPass?0:1)) {
       if(!t.weapon){errors.push(c.key+' 需要选择武器。');continue;}
-      let w;try{w=E.getWeapon({weapon:t.weapon,refine:t.refine||1},c);}catch(e){errors.push(c.key+'：'+e.message);continue;}
-      const tc={character:c.key,level:90,cons:num(t.cons),talents:{a:c.key==='瓦列里'?10:1,e:10,q:10,...t.talents},extraTalent:{a:members.some(({c})=>c.key==='达达利亚')?1:0,e:(skirkTraining?1:0)+(c.key==='洛恩'&&(config.supportMode==='full'||t.lohenHighSpirits)?1:0)}},talent=E.talentFor(c,tc),cons=tc.cons,name=c.key;
+      let w;try{w=E.getWeapon(t,c);}catch(e){errors.push(c.key+'：'+e.message);continue;}
+      const tc={character:c.key,level:t.level||90,travelerGender:t.travelerGender,cons:num(t.cons),talents:{a:c.key==='瓦列里'?10:1,e:10,q:10,...t.talents},extraTalent:{a:members.some(({c})=>c.key==='达达利亚')?1:0,e:(skirkTraining?1:0)+(c.key==='洛恩'&&(config.supportMode==='full'||t.lohenHighSpirits)?1:0)}},talent=E.talentFor(c,tc),cons=tc.cons,name=c.key;
       owner=name;category='角色';snapshots.push({owner:name,cons,weapon:w.name,refine:w.refine,set:t.set||'none',talents:talent.talentLevel,inputs:Object.fromEntries(supportInputs(t,config).map(k=>[k,t.panel?.[k]])),panelDetails:graph?.panels[name],stacks:t.stacks,mode:t.mode,auto:config.supportMode==='full'});
       const T=(type,key)=>{const value=talent[type]?.[key];if(typeof value!=='number'){errors.push(name+' 缺少天赋表 '+type+'.'+key);return 0;}return value;};
-      const baseAtk=E.getStats(c,90).atkBase+w.base;
+      const baseAtk=E.configuredStats(c,t).atkBase+w.base;
       const inactive=num(t.uptime,100)===0;
       const active=!inactive&&(t.characterActive??t.effectsActive)===true,castE=!inactive&&t.castE===true,castQ=!inactive&&t.castQ===true;
       const weaponActive=!inactive&&(t.weaponActive??t.effectsActive)===true,setActive=!inactive&&(t.setActive??t.effectsActive)===true;

@@ -194,7 +194,9 @@
         artifactPanel: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, round(value)])),
         equippedCharacter: base.base, equippedWeapon: weapon.stats, ...(gender ? { travelerGender: gender } : {}) };
     }
-    return { name: character?.key || '未收录角色', gender, level, cons, talents, weapon, pieces, panel: snapshotPanel(avatar.fightPropMap), issues, input };
+    return { name: character?.key || '未收录角色', gender, level, cons, talents, weapon, pieces, panel: snapshotPanel(avatar.fightPropMap), issues, input,
+      support: base && weapon && validInt(cons,0,6) && Object.values(talents).every(v=>validInt(v,1,10))
+        ? {level:base.label,equippedCharacter:base.base,cons,talents} : null };
   }
 
   function decode(payload, expectedUid) {
@@ -223,13 +225,90 @@
 
   function configFor(profile, avatar, active) {
     if (!avatar.input) throw Error('此展示仅可保存查阅。');
-    const base = avatar.input.character === active.character ? active : { ...E.defaultConfig(avatar.input.character), enemy: active.enemy, supportPanelMode: 'base' };
+    const base = avatar.input.character === active.character ? active : { ...E.defaultConfig(avatar.input.character), ...(active.enemy?{enemy:active.enemy}:{}), supportPanelMode: 'base' };
     const config = { ...base, ...avatar.input, metricRevision: 1, panelMode: 'artifacts', artifactInputSource: source,
       panelExtra: { atkPct: avatar.input.artifactPanel.atkPct },
       profileEquipment: { uid: profile.uid, fetchedAt: profile.fetchedAt, pieces: avatar.pieces, panel: avatar.panel } };
     delete config.artifactPrecision;
     config.disabledBuffs = (config.disabledBuffs || []).filter(id => !id.startsWith('weapon:') && !id.startsWith('set:'));
     return config;
+  }
+
+  function entryFor(profile, avatar, active, normalize) {
+    const config = avatar.input ? normalize(configFor(profile,avatar,active)) : null;
+    const preview = config ? null : { uid:profile.uid, name:avatar.name, travelerGender:avatar.gender,
+      weapon:avatar.weapon, pieces:avatar.pieces, panel:avatar.panel, support:avatar.support };
+    return { name:avatar.name+' · UID '+profile.uid, config, preview };
+  }
+
+  // Ignore fetch times, temporary display stats, and the team active during a single save.
+  function signature(record) {
+    const c=record.config, meta=c?.profileEquipment||record.preview;
+    if (!meta?.uid || (c && c.artifactInputSource!==source)) return null;
+    return JSON.stringify([meta.uid,c?.character||meta.name,c?.travelerGender||meta.travelerGender,
+      c?.level,c?.cons,c?.talents,c?.weapon,c?.refine,c?.equippedWeapon,c?.equippedCharacter,
+      meta.weapon,meta.support,meta.pieces,c?.artifactPanel]);
+  }
+
+  function saveBatch(storage,profile,indices,normalize) {
+    const existing=new Set(records(storage).map(signature).filter(Boolean));
+    const result={saved:0,duplicates:0,previews:0,failed:[]};
+    for(const index of indices){
+      const avatar=profile.avatars[index];
+      if(!avatar)continue;
+      try{
+        const row=entryFor(profile,avatar,{},normalize),key=signature(row);
+        if(key&&existing.has(key)){result.duplicates++;continue;}
+        save(storage,row.name,row.config,row.preview);
+        if(key)existing.add(key);
+        result.saved++;
+        if(row.preview)result.previews++;
+      }catch(error){
+        result.failed.push({name:avatar.name,error});
+      }
+    }
+    return result;
+  }
+
+  function alreadySaved(storage,row){
+    const key=signature(row);
+    return !!key && records(storage).some(saved=>signature(saved)===key);
+  }
+
+  function defaultMember(key) {
+    return key?{character:key,cons:0,weapon:'',refine:1,talents:{a:key==='瓦列里'?10:1,e:10,q:10},panel:{},premod:{},set:'none',stacks:'',resources:'',weaponStacks:0,projectionCasts:1,projectionTimingVerified:false,uptime:100,mode:key==='申鹤'?'tap':key==='哥伦比娅'?'lunarCharged':key==='奥黛塔'?'stellarConduct':key==='米提亚'?'steady':'',element:'',castE:false,castQ:false,characterActive:false,weaponActive:false,setActive:false,homework:false,manualVerified:false}:{};
+  }
+
+  function teamMember(record,team,slot,normalize) {
+    const v=record.preview;
+    if(!record.config&&!v?.support)throw Error('此档案缺少角色、武器或天赋资料，请重新查询 UID。');
+    const saved=normalize(record.config||{...E.defaultConfig(v.name),...v.support,character:v.name,
+      weapon:v.weapon.name,refine:v.weapon.refinement,equippedWeapon:v.weapon.stats,travelerGender:v.travelerGender});
+    const key=saved.character,model=E.character(key);
+    const taken=[team.character,...team.teammates.map((t,i)=>i===slot?null:t?.character)].filter(Boolean);
+    if(taken.some(name=>E.character(name)?.id===model.id))throw Error('队伍中已有该角色，不能重复加入。');
+    if(saved.weapon==='custom')throw Error('队友暂不支持自定义武器，请选择其他配装。');
+    if(saved.weapon)E.getWeapon(saved,model);
+    const mate=defaultMember(key);
+    for(const k of ['level','cons','talents','weapon','refine','travelerGender','equippedCharacter','equippedWeapon']){
+      if(saved[k]!=null)mate[k]=JSON.parse(JSON.stringify(saved[k]));
+    }
+    const set=record.config?saved.sets.find(s=>s.count>=4)?.name:
+      v.pieces.map(p=>p.set).find(name=>v.pieces.filter(p=>p.set===name).length>=4);
+    if(set&&D.artifacts.some(a=>a.name===set))mate.set=set;
+    // A combat screenshot may include party buffs. Only carry over resident stats.
+    let notice='',values;
+    if(team.supportPanelMode==='combat')notice='请填写该队友的实战面板。';
+    else if(!record.config)notice='档案装备不完整，请核对套装并补填常驻属性。';
+    else if(saved.panelMode==='artifacts'){
+      try{values=E.outOfCombatPanel(saved,{}, {mode:'artifacts',stats:saved.artifactPanel});}
+      catch{notice='请补填队友的单人常驻属性。';}
+    }else values=saved.panel;
+    for(const k of ['atk','hp','def','cpct','mastery','recharge']){
+      const n=values?.[k];
+      if((typeof n==='number'||typeof n==='string'&&n.trim())&&Number.isFinite(+n))mate.panel[k]=+Number(n).toFixed(4);
+    }
+    return {mate,notice};
   }
 
   function records(storage) {
@@ -254,5 +333,5 @@
 
   function remove(storage, id) { storage.removeItem(recordPrefix + id); }
 
-  global.GProfiles = { archiveSchema, uidPattern, source, slots, isPercent, decode, currentMainStats, configFor, records, save, remove };
+  global.GProfiles = { archiveSchema, uidPattern, source, slots, isPercent, decode, currentMainStats, configFor, records, save, remove, entryFor, saveBatch, alreadySaved, defaultMember, teamMember };
 })(globalThis);

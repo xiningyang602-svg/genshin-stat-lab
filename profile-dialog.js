@@ -42,7 +42,7 @@
       .map(([key, label]) => label + ' ' + number(panel[key]) + (['cpct', 'cdmg', 'recharge'].includes(key) ? '%' : '')).join('　') + '</p>';
   }
 
-  function mount({ getConfig, normalize, apply, download, toast, canApply }) {
+  function mount({ getConfig, normalize, apply, applyMember, download, toast, canApply }) {
     const offline = location.protocol === 'file:';
     const dialog = document.createElement('dialog');
     dialog.className = 'profile-dialog';
@@ -50,6 +50,8 @@
     document.body.append(dialog);
     const state = { uid: '', profile: null, selected: 0, error: '', message: '', controller: null, deleteId: '', viewId: '', tab: 'saved' };
     const cache = new Map();
+    let teamSlot = null;
+    let chosen = new Set();
     let lastTrigger;
 
     function savedList() {
@@ -69,6 +71,18 @@
       const records = savedList();
       const avatar = state.profile?.avatars[state.selected];
       const current = getConfig();
+      if(teamSlot!==null){
+        const available=records.filter(r=>r.config||r.preview?.support);
+        dialog.innerHTML=`<div class="profile-heading"><h2 id="profile-dialog-title">从档案选择队友 ${teamSlot+1}</h2>
+          <button class="soft-btn" type="button" data-profile-action="close">关闭</button></div>
+          ${state.error?`<p class="profile-error" role="alert">${escape(state.error)}</p>`:''}
+          ${available.length?`<input type="search" class="profile-search" id="profile-search" aria-label="搜索队友档案" placeholder="搜索角色、武器、套装或 UID">
+            <p class="profile-muted">只替换这个位置。档案中的原队伍和敌人设置不会带入。</p>
+            <ul class="profile-records">${available.map(record=>recordRow(record,current)).join('')}</ul>
+            <p class="profile-muted" id="profile-no-match" hidden>没有匹配的档案</p>`:
+            '<p class="profile-muted">暂无可用队友。请先在「角色档案」保存配置或通过 UID 批量保存。</p>'}`;
+        return;
+      }
       dialog.innerHTML = `
         <div class="profile-heading">
           <h2 id="profile-dialog-title">角色档案</h2>
@@ -98,6 +112,7 @@
           </details>
           <input type="file" class="hidden" id="profile-json-file" accept=".json,application/json">
           ${avatar ? `<div class="profile-showcase">
+            ${state.profile.avatars.length>1?batchControls():''}
             <div class="field"><label for="profile-character">展示角色</label>
               <select id="profile-character">${state.profile.avatars.map((entry, index) => `<option value="${index}"${index === state.selected ? ' selected' : ''}>${escape(entry.name)}</option>`).join('')}</select>
             </div>
@@ -128,13 +143,44 @@
       updateSourceLink();
     }
 
-    function recordRow(record) {
+    function batchControls(){
+      const avatars=state.profile.avatars;
+      return `<div class="profile-batch">
+        <button type="button" class="primary" data-profile-action="batch" ${chosen.size?'':'disabled'}>${batchLabel()}</button>
+        <details><summary>选择角色</summary>
+          <label><input type="checkbox" data-batch-all ${chosen.size===avatars.length?'checked':''}>全选</label>
+          <div class="profile-checks">${avatars.map((a,i)=>{
+            const src=global.GPortraits?.src(a.name,a.gender);
+            return `<label><input type="checkbox" data-batch-index="${i}" ${chosen.has(i)?'checked':''}>${src?`<img width="32" height="32" alt="" src="${src}">`:''}<span>${escape(a.name)}${a.input?'':'<small>资料不全</small>'}</span></label>`;
+          }).join('')}</div>
+        </details>
+        <small>相同配装自动跳过，新配装另存。批量保存不会切换主C。</small>
+      </div>`;
+    }
+
+    function batchLabel(){
+      return (chosen.size===state.profile.avatars.length?'全部保存':'保存已选')+'（'+chosen.size+'）';
+    }
+
+    function recordRow(record,current) {
       const config = record.config;
       const preview = record.preview || (config?.artifactInputSource === P.source ? config.profileEquipment : null);
       const id = escape(record.id);
       const character = config?.character || preview?.name || '';
       const portrait = global.GPortraits?.src(character,config?.travelerGender || preview?.travelerGender);
       const weapon = config?.weapon || preview?.weapon?.name || '';
+      if(teamSlot!==null){
+        const key=E.character(character)?.id;
+        const inTeam=[current.character,...current.teammates.map((t,i)=>i!==teamSlot?t?.character:null)]
+          .some(name=>name&&E.character(name)?.id===key);
+        const set=config?.sets?.find(s=>s.count>=4)?.name;
+        const cons=config?.cons??preview?.support?.cons;
+        const subtitle=[character,cons!=null?cons+'命':'',weapon,set,date(record.savedAt)].filter(Boolean).map(escape).join(' · ');
+        return `<li class="profile-record"><div class="profile-identity">
+          ${portrait?`<img class="profile-face" alt="" width="48" height="48" loading="lazy" src="${portrait}">`:''}
+          <div><strong>${escape(record.name)}</strong><small>${subtitle}</small>${config?'':'<small>需补填辅助面板</small>'}</div></div>
+          <button class="${inTeam?'soft-btn':'primary'}" type="button" data-profile-action="use-member" data-id="${id}" ${inTeam?'disabled':''}>${inTeam?'已在队中':'选用'}</button></li>`;
+      }
       const team = config?.teammates?.filter(entry => entry.character).map(entry => entry.character).join('、');
       const meta = [character, weapon, team, date(record.savedAt)].filter(Boolean).map(escape).join(' · ');
       return `<li class="profile-record">
@@ -151,6 +197,7 @@
 
     function showProfile(profile) {
       state.profile = profile;
+      chosen=new Set(profile.avatars.map((_,i)=>i));
       state.uid = state.profile.uid;
       state.selected = Math.max(0, state.profile.avatars.findIndex(avatar => avatar.name === getConfig().character));
     }
@@ -238,13 +285,13 @@
     function saveProfile() {
       const avatar = state.profile?.avatars[state.selected];
       if (!avatar) return;
-      const config = avatar.input ? normalize(P.configFor(state.profile, avatar, getConfig())) : null;
+      const {config,preview,name}=P.entryFor(state.profile,avatar,getConfig(),normalize);
       if (config && !canApply()) throw Error('当前正在计算或识别截图，请等待结束后载入。');
-      const preview = config ? null : { name: avatar.name, travelerGender: avatar.gender, weapon: avatar.weapon, pieces: avatar.pieces, panel: avatar.panel };
-      P.save(localStorage, avatar.name + ' · UID ' + state.profile.uid, config, preview);
-      if (config) { adopt(config); toast('角色档案已保存并载入'); return; }
+      const exists=P.alreadySaved(localStorage,{config,preview});
+      if(!exists)P.save(localStorage,name,config,preview);
+      if (config) { adopt(config); toast(exists?'已载入相同配装，无需重复保存':'角色档案已保存并载入'); return; }
       state.tab = 'saved';
-      state.message = '展示已保存供查阅。';
+      state.message = exists?'已保存过相同配装。':'展示已保存供查阅。';
       render();
     }
 
@@ -283,6 +330,17 @@
 
     dialog.addEventListener('change', async event => {
       const field = event.target;
+      if(state.profile && field.dataset && (field.dataset.batchIndex!==undefined || field.dataset.batchAll!==undefined)){
+        const all=dialog.querySelector('[data-batch-all]');
+        const boxes=[...dialog.querySelectorAll('[data-batch-index]')];
+        if(field===all)boxes.forEach(box=>box.checked=all.checked);
+        chosen=new Set(boxes.filter(box=>box.checked).map(box=>Number(box.dataset.batchIndex)));
+        all.checked=chosen.size===boxes.length;
+        all.indeterminate=chosen.size>0&&!all.checked;
+        const button=dialog.querySelector('[data-profile-action="batch"]');
+        button.disabled=!chosen.size;button.textContent=batchLabel();
+        return;
+      }
       if (field.id === 'profile-character') {
         state.selected = Number(field.value);
         render();
@@ -309,6 +367,16 @@
     });
 
     dialog.addEventListener('input', event => {
+      if(event.target.id==='profile-search'){
+        const q=event.target.value.trim().toLowerCase();
+        let matches=0;
+        for(const row of dialog.querySelectorAll('.profile-record')){
+          row.hidden=!row.textContent.toLowerCase().includes(q);
+          if(!row.hidden)matches++;
+        }
+        dialog.querySelector('#profile-no-match').hidden=matches>0;
+        return;
+      }
       if (event.target.id !== 'profile-uid') return;
       state.uid = event.target.value.trim();
       updateSourceLink();
@@ -329,6 +397,21 @@
         if (action === 'open-json') { dialog.querySelector('#profile-json-file').click(); return; }
         state.error = '';
         state.message = '';
+        if(action==='use-member'&&teamSlot!==null){
+          if(!canApply())throw Error('请等待当前计算或识别结束。');
+          const record=savedList().find(r=>r.id===id);
+          if(!record)throw Error('档案不存在，请重新选择。');
+          const {mate,notice}=P.teamMember(record,getConfig(),teamSlot,normalize);
+          applyMember(teamSlot,mate,notice);
+          dialog.close();
+          return;
+        }
+        if(action==='batch'&&state.profile&&chosen.size){
+          const {saved,duplicates,previews,failed}=P.saveBatch(localStorage,state.profile,chosen,normalize);
+          state.message=`已保存 ${saved} 名角色`+(previews?`，其中 ${previews} 名资料不全`:'')+(duplicates?`，跳过 ${duplicates} 份重复配装`:'')+'。';
+          if(failed.length)state.error=failed.map(f=>f.name).join('、')+' 未保存。'+storageError(failed[0].error);
+          render();dialog.scrollTop=0;return;
+        }
         if (action === 'load') { const record = savedList().find(entry => entry.id === id); if (record?.config) adopt(normalize(record.config)); return; }
         if (action === 'save-profile') { saveProfile(); return; }
         if (action === 'view') state.viewId = state.viewId === id ? '' : id;
@@ -353,14 +436,16 @@
     });
 
     return {
-      open(trigger, preferredTab) {
+      open(trigger, preferredTab, slot=null) {
         lastTrigger = trigger;
+        teamSlot=slot;
         state.error = '';
         state.message = '';
         state.tab = preferredTab === 'uid' || !savedList().length ? 'uid' : 'saved';
         render();
         dialog.showModal();
-        if (state.tab === 'uid') dialog.querySelector('#profile-uid')?.focus();
+        dialog.scrollTop=0;
+        if (teamSlot===null && state.tab === 'uid') dialog.querySelector('#profile-uid')?.focus();
       },
     };
   }
