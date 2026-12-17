@@ -47,11 +47,13 @@
   };
   const simpleNames=['阿贝多','达达利亚','神里绫人','丽莎','北斗','行秋','香菱','辛焱','安柏','可莉','琴','迪奥娜','重云','凝光','莫娜','雷电将军','流浪者','优菈','珊瑚宫心海','胡桃','甘雨','迪卢克','神里绫华','刻晴','魈','提纳里','艾尔海森','娜维娅','诺艾尔','荒泷一斗','阿蕾奇诺','玛拉妮','基尼奇','菲米尼','凯亚','埃洛伊','赛索斯','赛诺','久岐忍','多莉','七七','早柚','菲林斯','奈芙尔','兹白','桑多涅','旅行者·冰'];
   const supported=new Set([...Object.keys(descriptions),...simpleNames,...P.fixed,...P.neutral,'七七','甘雨','赛诺','多莉','莫娜']);
+  supported.add('安娜丝塔夏');supported.add('达妮卡');
   const partialCoverage={伊法:'夜魂在场资格与星扩散系数尚未核实，不能自动填入不确定的团队加成'};
   for(const name of Object.keys(partialCoverage))supported.delete(name);
   const baseInputs={阿贝多:['def'],枫原万叶:['mastery'],纳西妲:['mastery'],砂糖:['mastery'],申鹤:['atk'],希诺宁:['def'],茜特菈莉:['mastery'],伊安珊:['atk'],菈乌玛:['mastery'],伊涅芙:['atk'],菲林斯:['atk'],奈芙尔:['mastery'],兹白:['def'],哥伦比娅:['hp'],莉奈娅:['def'],叶洛亚:['mastery'],尼可:['atk'],沃雅妮莎:['hp'],奥黛塔:['atk'],薇斯纳:['atk'],桑多涅:['atk'],'旅行者·冰':['atk'],罗莎莉亚:['cpct'],坎蒂丝:['hp'],夏沃蕾:['hp'],云堇:['def']};
   const convertedInputs={云堇:['def'],布伦妮:['atk'],枫原万叶:['mastery'],纳西妲:['mastery'],砂糖:['mastery'],伊安珊:['atk'],伊涅芙:['atk'],莉奈娅:['def'],尼可:['atk'],哥伦比娅:['hp']};
   baseInputs['米提亚']=['mastery'];baseInputs['瓦列里']=['atk'];convertedInputs['瓦列里']=['atk'];
+  baseInputs['安娜丝塔夏']=['atk'];baseInputs['达妮卡']=['atk'];convertedInputs['达妮卡']=['atk'];
   const resourceNames={申鹤:['冰翎剩余次数',5],云堇:['飞云旗阵剩余次数',30],希诺宁:['C4剩余次数',6],茜特菈莉:['C1星刃剩余次数',10],菈乌玛:['苍色祷歌剩余层数',18],莉奈娅:['历览编录剩余层数',6],叶洛亚:['夜莺剩余层数',21],尼可:['C4剩余次数',8],沃雅妮莎:['领唱/重唱剩余层数',25],瓦列里:['攻斥指令剩余次数',global.GV72.V.directiveHits]};
   const stackNames={芙宁娜:'实际气氛值',伊安珊:'当前夜魂值（0–54）',茜特菈莉:'C6秘律层数（0–40）',奥黛塔:'已转移到主C的华彩层数',夜兰:'玲珑骰已持续秒数（0–14）',夏沃蕾:'C6治疗层数（0–3）',漩流颂歌:'治疗层数（0–3）',米提亚:'稳态持有的递变信标',瓦列里:'重击消耗的冲击势能'};
   function rawSupportInputs(t,config) {
@@ -134,6 +136,35 @@
       if(!supported.has(name))notes.push(name+'：角色增益由手动补充，未声称自动覆盖');
       if(['枫原万叶','砂糖'].includes(name)&&active&&!['pyro','hydro','cryo','electro'].includes(t.element))errors.push(name+' 必须选择实际扩散的火/水/雷/冰元素，不能把主角色的风/岩/草元素当作扩散。');
       switch(name) {
+        case '安娜丝塔夏':{
+          const atk=need(t,'atk'),f=global.GV73.medals(cons,members.length,castQ,true);
+          for(const rx of ['stellarConduct','stellarSwirl','stellarVortex']){
+            add(rx+'Base',global.GV73.blessing(atk),name+'星耀祝礼');
+            if(castQ)add(rx,T('q','致新世界星烁反应伤害提升'),name+'致新世界');
+            if(cons>=2&&castE)add(rx+'Cdmg',50,name+'C2慈爱');
+            if(cons>=2)add(rx+'Elevated',5+(cons>=6&&castE?10:0),name+'星烁擢升');
+          }
+          if(castE){
+            add('cdmg',12*f,name+'荣勋');
+            if(cons>=1&&primary.element==='cryo')add('atkPct',15*f,name+'C1冰元素荣勋');
+            if(cons>=1&&primary.element!=='cryo')add('mastery',60*f,name+'C1荣勋');
+          }
+          break;
+        }
+        case '达妮卡':{
+          const atk=need(t,'atk'),field=!!(cond.stellarField||cond.radianceConduct);
+          add('stellarConductBase',global.GV73.blessing(atk),name+'星耀祝礼');
+          if(!castE)break;
+          add('res_electro',field?30:15,name+'准雷定锚');
+          if(field)add('res_cryo',30,name+'准雷定锚');
+          if(field&&active&&castQ)add('atkPlus',Math.min(T('q','攻击力加成上限'),T('q','攻击力加成比例')/100*eligible(t,'atk'))*(cons>=1?2:1),name+'御前护卫');
+          if(cons>=2)addFlat(t,'reaction',atk*.8,10,{reactions:['stellarConduct']});
+          if(cons>=6){
+            add('stellarConductElevated',15,name+'C6准雷定锚');
+            if(active&&onField)add('stellarConduct',Math.min(40,atk*.01),name+'C6御前护卫');
+          }
+          break;
+        }
         case '班尼特':if(castQ&&onField&&(cons>=1||num(cond.currentHpPct,100)>70)){add('atkPlus',baseAtk*(T('q','攻击力加成比例')+(cons>=1?20:0))/100,name+'Q');if(cons>=6)elementBonus('pyro',15,name+'C6');}break;
         case '芙宁娜':if(castQ){const n=stacks(t,cons>=1?150:0);if(n>(cons>=1?400:300)||n<0)errors.push('芙宁娜气氛值超过当前命座上限。');add('allDmg',T('q','气氛值转化提升伤害比例')*n,name+'Q实际气氛 '+n);}break;
         case '枫原万叶':if(castE||castQ){const em=eligible(t,'mastery','kazuhaA4');if(active)elementBonus(t.element||primary.element,em*.04,name+'扩散');if(cons>=2&&castQ&&onField)add('mastery',200,name+'C2领域');}break;
@@ -238,6 +269,7 @@
       // Shared weapon effects only. The supplied support panel already includes the wielder's own effects.
       if(weaponActive&&(!config._supportPanelPass||name!==primary.key||!['苍古自由之誓','终末嗟叹之诗','松籁响起之时'].includes(w.name))) {
         const A=i=>affix(w,i,errors),weapon=w.name;
+        if(weapon==='春潮'&&c.element==='electro'&&onField)add('stellarConduct',A(1)+(cond.stellarField?A(3):0),weapon+' · 侍者的律准');
         if(weapon==='讨龙英杰谭'){
           const slot=config.teammates.findIndex(member=>member.character===name);
           const target=config._metric?.axis&&slot>=0?global.GRotation.relativeTiming(config,config._metric,slot).recipient:t.buffTarget||config.character;

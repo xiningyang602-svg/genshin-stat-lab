@@ -149,6 +149,7 @@
   }
   function fixedDefinitions(config){
     const key=config.character,cons=Number(config.cons)||0;
+    if(g.GV73?.benchmarks[key])return g.GV73.benchmarks[key].filter(m=>!m.cons||cons>=m.cons);
     const make=(id,title,entries,extra={})=>({id,title,entries,...extra});
     if(key==='米提亚'){
       const rx='stellarConduct',star=(mode,other={})=>({reaction:rx,mityaCore:mode,...other});

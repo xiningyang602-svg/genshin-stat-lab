@@ -123,7 +123,9 @@
   }
 
   function readWeapon(item, character) {
-    const weapon = D.weapons.find(w => w.id === Number(item?.itemId) && w.type === character.weapon);
+    // Both the catalog and Showcase JSON can use numbers or decimal strings.
+    const id = typeof item?.itemId === 'number' ? String(item.itemId) : item?.itemId;
+    const weapon = D.weapons.find(w => String(w.id) === id && w.type === character.weapon);
     if (!weapon) throw Error('这把武器还没有对应的计算数据。');
     const level = Number(item.weapon?.level);
     const maxLevel = weapon.maxLevel || 90;
@@ -192,7 +194,7 @@
         artifactPanel: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, round(value)])),
         equippedCharacter: base.base, equippedWeapon: weapon.stats, ...(gender ? { travelerGender: gender } : {}) };
     }
-    return { name: character?.key || '未收录角色', level, cons, talents, weapon, pieces, panel: snapshotPanel(avatar.fightPropMap), issues, input };
+    return { name: character?.key || '未收录角色', gender, level, cons, talents, weapon, pieces, panel: snapshotPanel(avatar.fightPropMap), issues, input };
   }
 
   function decode(payload, expectedUid) {

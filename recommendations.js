@@ -7929,6 +7929,60 @@
         "希诺宁"
       ],
       "notes": "辅助优先保证攻击与循环；攻斥指令在辉映·星超导下仅提升雷元素星超导。"
+    },
+    "安娜丝塔夏": {
+      "source": "https://ys.mihoyo.com/main/news/detail/168367",
+      "version": "7.3",
+      "signatures": [
+        {
+          "name": "银昼",
+          "relation": "signature",
+          "source": "https://ys.mihoyo.com/main/news/detail/168367"
+        }
+      ],
+      "weapons": [
+        "若水",
+        "天空之翼",
+        "绝弦"
+      ],
+      "artifacts": [
+        "肇史之遗",
+        "炉火融炼之心"
+      ],
+      "teammates": [
+        "达妮卡",
+        "奥黛塔",
+        "薇斯纳",
+        "沃雅妮莎"
+      ],
+      "notes": "按技能机制列出的比较候选，实际排名由当前配队计算。"
+    },
+    "达妮卡": {
+      "source": "https://ys.mihoyo.com/main/news/detail/168367",
+      "version": "7.3",
+      "signatures": [
+        {
+          "name": "春潮",
+          "relation": "signature",
+          "source": "https://ys.mihoyo.com/main/news/detail/168367"
+        }
+      ],
+      "weapons": [
+        "炎烈狮牙",
+        "狼的末路",
+        "西风大剑"
+      ],
+      "artifacts": [
+        "炉火融炼之心",
+        "昔日宗室之仪"
+      ],
+      "teammates": [
+        "安娜丝塔夏",
+        "米提亚",
+        "奥黛塔",
+        "桑多涅"
+      ],
+      "notes": "按技能机制列出的比较候选，实际排名由当前配队计算。"
     }
   }
 };

@@ -1,0 +1,115 @@
+/* Keep the action for the selected metric next to its damage values. */
+.team-results .result-grid {
+  grid-template-columns: minmax(0,1fr);
+  container-type: inline-size;
+}
+.team-results .result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.team-results .result-heading > :is(h3,h4) {
+  margin: 0;
+  min-width: 0;
+}
+.team-results .result-heading .details-card {
+  box-shadow: none;
+  min-width: 0;
+}
+.team-results .result-heading .details-card:not([open]) {
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+.team-results .result-heading .details-card[open] {
+  flex: 1 0 100%;
+}
+.team-results .result-heading .details-card > summary {
+  color: var(--accent);
+  font-size: .875rem;
+  font-weight: 500;
+  padding: .5rem 0;
+  gap: .375rem;
+}
+.team-results .result-heading .details-card[open] > summary {
+  padding-inline: 1rem;
+}
+.team-results .damage-focus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: .625rem;
+}
+.team-results .damage-focus .team-damage-summary {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+.team-results .roll-priority {
+  display: grid;
+  gap: 3px;
+  padding-inline-start: 1.25rem;
+  border-inline-start: 1px solid var(--rule);
+  font-size: .875rem;
+  color: var(--label);
+}
+.team-results .roll-priority strong {
+  margin-inline-start: .25rem;
+  color: var(--accent);
+  font-size: 1.125rem;
+}
+.team-results :is(.result-allocation,.roll-score) {
+  margin-top: 1rem;
+  padding-top: .875rem;
+  border-top: 1px solid var(--rule);
+}
+.team-results .result-allocation .allocation-card {
+  margin: 0;
+}
+.team-results .result-allocation .allocation-row {
+  margin: 10px 0 0;
+  font-size: .875rem;
+}
+.team-results .result-allocation .bar-track {
+  background: var(--rule);
+}
+.team-results .result-allocation .roll-count {
+  font-weight: 600;
+}
+.team-results.stale .result-grid .allocation-card {
+  opacity: 1;
+}
+.team-results .roll-score .method-details > summary {
+  padding-block: .625rem 0;
+}
+.team-results .damage-details {
+  min-width: 0;
+  padding: clamp(15px,2vw,23px);
+}
+.team-results .damage-details > :first-child {
+  margin-top: 0;
+  border-top: none;
+  padding-top: 0;
+}
+@container (max-width: 630px) {
+  .team-results .roll-priority {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    justify-content: space-between;
+    border: none;
+    padding: 0;
+  }
+}
+@container (max-width: 430px) {
+  .team-results .result-heading .details-card:not([open]) {
+    flex-basis: 100%;
+  }
+  .team-results .roll-score-label {
+    min-height: 2lh;
+  }
+}

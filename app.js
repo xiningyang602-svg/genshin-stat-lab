@@ -3,6 +3,7 @@
   const E=window.GEngine,D=window.GDATA,R=window.GRULES,Guides=window.GRecommendations,M=window.GMetrics,W=window.GWeaponComparison,P=window.GProfiles;
   const root=document.getElementById('app'),storageKey='teyvat-stat-lab-v7';
   const openedCards=new Map();
+  let panelView='';
   const invalidInputs=new Map();
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const copy=o=>JSON.parse(JSON.stringify(o));
@@ -28,7 +29,7 @@
     }
     safe(input);
     const base=E.defaultConfig(input.character),out={...base,...input};
-    out.supportPanelMode=input.supportPanelMode||((input.teammates||[]).some(t=>Object.values(t.panel||{}).some(v=>v!==''&&v!==undefined))?'combat':'base');
+    out.supportPanelMode=input.supportPanelMode||((input.teammates||[]).some(t=>Object.values(t?.panel||{}).some(v=>v!==''&&v!==undefined))?'combat':'base');
     if(!['base','combat'].includes(out.supportPanelMode))throw new Error('辅助面板口径无效。');
     for(const key of ['conditions','mains','panel','panelSettings','panelExtra','artifactPanel','talents','minRecharge','reservedRechargeRolls','customWeapon'])out[key]={...base[key],...(input[key]||{})};
     out.parameters={solo:{},team:{},...(input.parameters||{})};
@@ -53,6 +54,7 @@
     out.metricRevision=1;
     for(const key of ['rotation','teammates','teamRows','contributors','disabledBuffs','sets'])if(!Array.isArray(out[key]))throw new Error(key+' 应是列表。');
     if(out.rotation.length>160||out.teammates.length>3||out.contributors.length>3||out.teamRows.length>100)throw new Error('配置中的技能项、队友或增益过多。');
+    out.teammates=Array.from(out.teammates,t=>t??{});
     for(const t of out.teammates)if(t?.character&&!E.character(t.character))throw new Error('配置含未知队友。');
     if(out.equippedCharacter){
       const s=out.equippedCharacter.stats;
@@ -103,7 +105,30 @@
     return '<label class="check-row'+(unavailable?' disabled-state':'')+'"><input type="checkbox" data-path="'+path+'"'+(!unavailable&&(preset||value)?' checked':'')+(preset||unavailable?' disabled':'')+'>'+esc(label)+(unavailable?'（未解锁，需'+need+'命；不计入）':preset?'（满效果预设）':'')+'</label>';
   }
   function elementChecks(label,path){const selected=get(path)||[];return '<fieldset class="element-picker"><legend>'+esc(label)+'</legend>'+['pyro','hydro','cryo','electro','anemo','geo','dendro'].map(k=>'<label><input type="checkbox" data-list-path="'+esc(path)+'" data-list-value="'+k+'"'+(selected.includes(k)?' checked':'')+'>'+E.ELEMENT[k]+'</label>').join('')+'</fieldset>';}
-  function card(title,body,{detail=false,open=false,stateKey=title}={}){if(tab==='weapons')stateKey='weapons:'+stateKey;const expanded=openedCards.get(stateKey)??open;return detail?'<details class="card details-card" data-card-title="'+esc(stateKey)+'"'+(expanded?' open':'')+'><summary>'+esc(title)+'</summary><div class="card-body">'+body+'</div></details>':'<section class="card"><div class="card-head"><h3>'+esc(title)+'</h3></div><div class="card-body">'+body+'</div></section>';}
+  function card(title,body,{detail=false,open=false,stateKey=title,setup=''}={}){
+    if(!detail&&!setup)return '<section class="card"><div class="card-head"><h3>'+esc(title)+'</h3></div><div class="card-body">'+body+'</div></section>';
+    if(setup)stateKey=tab+':setup:'+setup;
+    else if(tab==='weapons')stateKey='weapons:'+stateKey;
+    const expanded=openedCards.get(stateKey)??open;
+    const summary=setup?`<span class="setup-heading"><span>${esc(title)}</span><small data-brief="${setup}">${esc(setupBrief(setup))}</small></span>`:esc(title);
+    return `<details class="card details-card" data-card-title="${esc(stateKey)}"${setup?' data-setup="'+setup+'"':''}${expanded?' open':''}><summary>${summary}</summary><div class="card-body">${body}</div></details>`;
+  }
+  function setupBrief(key){
+    const c=config;
+    switch(key){
+      case 'character':return [c.character,c.level+'级',c.cons+'命',tab==='weapons'?'':c.weapon==='custom'?'自定义武器':c.weapon||'待选武器'].filter(Boolean).join(' · ');
+      case 'gear':{
+        const names={atkPct:'攻击',hpPct:'生命',defPct:'防御',cpct:'暴率',cdmg:'暴伤',mastery:'精通',recharge:'充能',dmg:'元素伤害',phy:'物伤',heal:'治疗'};
+        const sets=c.setChoice==='two'?'2 + 2':c.setChoice==='none'?'无套装':c.setChoice;
+        return sets+' · '+Object.keys(mainOptions).map(k=>names[c.mains[k]]||E.LABELS[c.mains[k]]?.replace('伤害加成','伤')||'待选').join(' / ');
+      }
+      case 'budget':return c.budget+' 条';
+      case 'metrics':return M.selected(c).map(m=>m.title).join('、')||'未选择';
+      case 'team':return [c.character,...c.teammates.map(t=>t.character).filter(Boolean)].join(' · ');
+      case 'advanced':return '指标条件、增益与反应';
+      default:return '';
+    }
+  }
   const mainOptions={sands:['atkPct','hpPct','defPct','mastery','recharge'],goblet:['dmg',...['pyro','hydro','cryo','electro','anemo','geo','dendro'].map(k=>'dmg_'+k),'phy','atkPct','hpPct','defPct','mastery'],circlet:['cpct','cdmg','atkPct','hpPct','defPct','mastery','heal']};
   function skillOptions(selected) {
     let html=R[config.character].details.map((d,index)=>({d:E.resolveDetail(config,index),index})).filter(({d})=>E.isDamageDetail(d)).map(({d,index})=>option(index,(d.cons?'C'+d.cons+' · ':'')+d.title,selected)).join('');
@@ -127,8 +152,25 @@
     if(enabled)for(let i=0;i<3;i++){const t=config.teammates?.[i];if(!t?.character)continue;html+='<div class="contributor"><strong>'+esc(t.character)+'</strong>'+[['castE','战技效果生效'],['castQ','爆发效果生效'],['characterActive','额外角色条件成立'],['weaponActive','武器共享效果生效'],['setActive','套装共享效果生效']].map(([k,l])=>check(l,path+'.teammates.'+i+'.'+k)).join('')+'<div class="fields" style="margin-top:8px">'+window.GTeam.supportInputs(t).map(k=>field('此项队友'+({atk:'攻击',hp:'生命',def:'防御',mastery:'精通',cpct:'暴率 %'})[k],path+'.teammates.'+i+'.panel.'+k,'number',{placeholder:'留空沿用队友面板'})).join('')+'</div></div>';}
     return html;
   }
+  const recentCharacterKey='teyvat-stat-lab-recent-characters-v1';
+  let recentCharacters=[];
+  try{
+    const names=JSON.parse(localStorage.getItem(recentCharacterKey)||'[]');
+    if(Array.isArray(names))recentCharacters=[...new Set(names)].filter(key=>D.characters.some(c=>c.key===key)).slice(0,3);
+  }catch{/* A blocked or damaged history must not prevent character selection. */}
+  function rememberCharacter(key){
+    if(!D.characters.some(c=>c.key===key))return;
+    recentCharacters=[key,...recentCharacters.filter(name=>name!==key)].slice(0,3);
+    try{localStorage.setItem(recentCharacterKey,JSON.stringify(recentCharacters));}catch{/* Session only. */}
+  }
   function characterPicker(labeled=false){
-    return '<div class="character-box">'+(labeled?'<label for="character-search">角色</label>':'')+'<div class="character-control"><input id="character-search" aria-label="搜索角色名称" aria-controls="character-results" value="'+esc(config.character)+'" autocomplete="off"><button type="button" id="character-list-toggle" class="character-toggle" data-action="toggle-character-list" aria-label="展开角色列表" aria-controls="character-results" aria-expanded="false" title="展开角色列表"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button><div id="character-results" class="character-results hidden" role="group" aria-label="角色列表"></div></div></div>';
+    const filters=['','pyro','hydro','cryo','electro','anemo','geo','dendro'].map(key=>
+      '<button type="button" data-filter-element="'+key+'" aria-controls="character-results" aria-pressed="'+!key+'">'+(key?E.ELEMENT[key]:'全部')+'</button>').join('');
+    return '<div class="character-box">'+(labeled?'<label for="character-search">角色</label>':'')+
+      '<div class="character-control"><input id="character-search" aria-label="搜索角色名称" aria-controls="character-results" value="'+esc(config.character)+'" autocomplete="off">'+
+      '<button type="button" id="character-list-toggle" class="character-toggle" data-action="toggle-character-list" aria-label="展开角色列表" aria-controls="character-results" aria-expanded="false" title="展开角色列表"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>'+
+      '<div id="character-popup" class="character-popup hidden"><div id="character-filters" role="group" aria-label="按元素筛选角色">'+filters+'</div>'+
+      '<div id="character-results" class="character-results hidden" role="group" aria-label="角色列表"></div></div></div></div>';
   }
   function characterCard() {
     const c=E.character(config.character);
@@ -140,7 +182,7 @@
       '<div class="divider"></div><div class="fields">'+field('武器（'+(config.equippedWeapon?.level||D.weapons.find(w=>w.name===config.weapon)?.maxLevel||90)+'级）','weapon','text',{wide:true,options:Guides.weaponOptions(c.key,{custom:true})})+
       field('武器精炼','refine','number',{numeric:true,options:[1,2,3,4,5].map(n=>[n,'精炼'+n])})+'<div class="field"><label>一个词条的单位</label><span class="stat-pill">五星四档平均 · 暴率 3.305%</span></div></div>'+
       (config.weapon==='custom'?'<div class="divider"></div><div class="fields">'+field('武器基础攻击','customWeapon.base')+field('武器副属性','customWeapon.bonusKey','text',{options:[['none','无'],...Object.keys(E.ROLLS).filter(k=>!k.endsWith('Plus')).map(k=>[k,E.LABELS[k]])]})+field('副属性数值','customWeapon.bonus')+'</div>':config.equippedWeapon?'<p class="help">词条收益与最优分配使用导入的武器等级，武器对比统一使用满级武器。</p>':'')+
-      '<div class="divider"></div>'+talentFields()+'<p class="help">显示实际天赋等级，命座和队伍加级自动计入。</p>',{tag:'01 / CHARACTER'});
+        '<details class="method-details talent-config" data-card-title="main-talents"'+(openedCards.get('main-talents')?' open':'')+'><summary>天赋等级 <span>'+['a','e','q'].map(k=>esc(config.talents[k])).join(' / ')+'  (培养)</span></summary>'+talentFields()+'<p class="help">显示实际天赋等级，命座和队伍加级自动计入。</p></details>',{setup:'character',open:tab==='optimize'});
   }
   function artifactsCard() {
     const draftMains=ocr.draft?Object.fromEntries(['sands','goblet','circlet'].map((slot,i)=>[slot,ocr.draft.pieces[i+2]?.main.key||''])):null;
@@ -150,17 +192,17 @@
       (draftMains?'<p class="help ocr-main-status">已从截图读取主属性；采用截图时自动保存。需修正时在识别结果中修改。</p>':'')+
       '<div class="fields">'+Object.keys(mainOptions).map(slot=>field(({sands:'时之沙主属性',goblet:'空之杯主属性',circlet:'理之冠主属性'})[slot],'mains.'+slot,'text',{wide:slot==='circlet',disabled:!!draftMains,value:draftMains?draftMains[slot]:config.mains[slot],options:[['',draftMains?'待核对主属性':'请选择主属性'],...mainOptions[slot].map(k=>[k,E.LABELS[k]+' +'+(currentMain(slot,k)??E.MAIN[k])+(k==='mastery'?'':'%')])]})).join('')+'</div>'+
       '<div class="divider"></div><div class="fields">'+field('套装效果','setChoice','text',{wide:true,options:Guides.artifactOptions(config.character)})+
-      (config.setChoice==='two'?['0','1'].map(i=>field('两件套 '+(Number(i)+1),'sets.'+i+'.name','text',{wide:true,options:[['','无两件套效果'],...D.artifacts.filter(a=>a.maxRarity===5).map(a=>[a.name,a.name])]})).join(''):'')+'</div>',{tag:'02 / ARTIFACTS'});
+        (config.setChoice==='two'?['0','1'].map(i=>field('两件套 '+(Number(i)+1),'sets.'+i+'.name','text',{wide:true,options:[['','无两件套效果'],...D.artifacts.filter(a=>a.maxRarity===5).map(a=>[a.name,a.name])]})).join(''):'')+'</div>',{setup:'gear'});
   }
   function budgetCard() {
     return card('有效副词条预算','<div class="budget-line"><div><h3>等效词条总数</h3><small>花、羽、沙、杯、冠的有效副词条合计</small></div><input type="number" min="0" max="60" step="0.1" data-path="budget" id="budget-number" value="'+esc(config.budget)+'" aria-label="有效词条总数"></div><input class="range" id="budget-range" type="range" min="0" max="60" step="0.5" value="'+esc(config.budget)+'" aria-label="有效词条滑动条"><div class="range-label"><span>0</span><span>20</span><span>40</span><span>60</span></div>'+
-      rollConversionInfo(),{tag:'03 / SUBSTATS'});
+      rollConversionInfo(),{setup:'budget'});
   }
   function rollConversionInfo(){try{const costs=E.rollCosts(config);return '<details class="method-details"><summary>平均词条单位与小词条折算</summary><p>攻击/生命 '+E.ROLLS.atkPct+'%；防御 '+E.ROLLS.defPct+'%；暴率 '+E.ROLLS.cpct+'%；暴伤 '+E.ROLLS.cdmg+'%；精通 '+E.ROLLS.mastery+'；充能 '+E.ROLLS.recharge+'%。</p><p>小攻击平均'+E.ROLLS.atkPlus+'点 = '+fmt(costs.atkPlus,4)+'条大攻击；小生命平均'+E.ROLLS.hpPlus+'点 = '+fmt(costs.hpPlus,4)+'条大生命；小防御平均'+E.ROLLS.defPlus+'点 = '+fmt(costs.defPlus,4)+'条大防御。</p><p>攻击基数是90级角色 + 所选武器基础攻击；生命与防御基数为90级角色本体。花和羽毛主属性不计入副词条预算。</p></details>';}catch{return '<p class="help">选择武器后显示小词条折算值。</p>';}}
   function activeMetric(){return tab==='weapons'&&W?M.definition(config,W.settings(config).metricId):M.selected(config).find(m=>m.id===goal)||M.selected(config)[0];}
   function metricsCard(){
     const list=M.definitions(config),selected=new Set(M.selected(config).map(m=>m.id));
-    return card('角色伤害指标','<div class="metric-choices">'+list.map(m=>'<label class="metric-choice"><input type="checkbox" data-metric-id="'+esc(m.id)+'"'+(selected.has(m.id)?' checked':'')+'><span>'+esc(m.title)+(m.reaction?'<small>'+esc(M.names[m.reaction])+'场景自动成立</small>':'')+'</span></label>').join('')+'</div>',{tag:'DAMAGE BENCHMARKS'});
+    return card('角色伤害指标','<div class="metric-choices">'+list.map(m=>'<label class="metric-choice"><input type="checkbox" data-metric-id="'+esc(m.id)+'"'+(selected.has(m.id)?' checked':'')+'><span>'+esc(m.title)+(m.reaction?'<small>'+esc(M.names[m.reaction])+'场景自动成立</small>':'')+'</span></label>').join('')+'</div>',{setup:'metrics'});
   }
   function axisSettingsCard(){
     const axes=(tab==='weapons'?[activeMetric()]:M.selected(config)).filter(m=>m?.axis);
@@ -292,12 +334,61 @@
     if(fields.length)html+='<details class="method-details"><summary>辅助自身武器状态（默认满足条件并满层）</summary><div class="fields">'+fields.map(([key,label,type,options])=>{const p='teammates.'+i+'.ownStates.'+key,value=states[key];if(type==='bool')return '<div class="field"><label>'+esc(label)+'</label><select data-path="'+p+'" data-boolean="true">'+optionsHTML([['true','已触发'],['false','未触发']],String(value))+'</select></div>';return field(label,p,typeof type==='number'?'number':'text',{value,min:typeof type==='number'?type:undefined,max:typeof type==='number'?options:undefined,options:type==='select'?options:undefined});}).join('')+'</div><p class="help">前后台和队伍资格仍按本次场景判断，互斥效果只选择一项。</p></details>';
     return html;
   }
+  // Only the expanded seat is UI state. All three forms retain their original
+  // paths, including when changing the active seat or switching calculators.
+  let expandedTeamSlot=-1;
+  function teamPicker(){
+    const seats=[config.character,...[0,1,2].map(i=>config.teammates?.[i]?.character)];
+    return '<div class="team-picker" role="group" aria-label="队伍成员">'+seats.map((name,seat)=>{
+      const label=seat?'队友 '+seat:'主C',index=seat-1;
+      const portrait=name&&window.GPortraits?.src(name,seat?config.teammates[index]?.travelerGender:config.travelerGender);
+      const target=seat?'data-team-slot="'+index+'" aria-controls="team-panel-'+index+'" aria-expanded="'+(expandedTeamSlot===index)+'"':'data-team-main';
+      return '<button type="button" class="team-member'+(name?'':' is-empty')+'" '+target+' aria-label="'+esc(label+' · '+(name||'添加角色'))+'">'+
+        '<span>'+label+'</span>'+(portrait?'<img class="team-face" alt="" width="48" height="48" src="'+portrait+'">':'<span class="empty-face" aria-hidden="true">＋</span>')+'<strong>'+esc(name||'添加')+'</strong></button>';
+    }).join('')+'</div>';
+  }
+
+  function focusTeamSlot(index){
+    const picker=root.querySelector('.team-picker');
+    if(!picker||!Number.isInteger(index)||index < -1||index>2)return null;
+    expandedTeamSlot=index;
+    for(const button of picker.querySelectorAll('[data-team-slot]')){
+      const open=Number(button.dataset.teamSlot)===index;
+      button.setAttribute('aria-expanded',String(open));
+      document.getElementById(button.getAttribute('aria-controls')).hidden=!open;
+    }
+    if(index===-1)return null;
+    const card=picker.closest('details');
+    if(card)card.open=true;
+    const select=root.querySelector('[data-path="teammates.'+index+'.character"]');
+    picker.scrollIntoView({block:'nearest'});
+    select?.scrollIntoView({block:'nearest'});
+    select?.focus({preventScroll:true});
+    return select;
+  }
+
+  root.addEventListener('click',event=>{
+    const button=event.target.closest('.team-member');
+    if(!button)return;
+    if(button.dataset.teamMain!==undefined){
+      const input=document.getElementById('character-search');
+      const card=input?.closest('details');
+      if(card)card.open=true;
+      input?.scrollIntoView({block:'center'});
+      input?.focus({preventScroll:true});
+      input?.select();
+      return;
+    }
+    const index=Number(button.dataset.teamSlot);
+    focusTeamSlot(expandedTeamSlot===index?-1:index);
+  });
+
   function teammatesCard() {
     const full=config.supportMode==='full';let ctx=config;try{if(activeMetric())ctx=M.configFor(config,activeMetric());}catch{}
     const current=window.GSupport.preset(copy(ctx));let slots='';
     for(let i=0;i<3;i++) {
       const t=(full?current.teammates:config.teammates)?.[i]||{},c=E.character(t.character);
-      slots+='<section class="team-slot" aria-labelledby="team-slot-'+i+'"><h4 class="team-slot-heading" id="team-slot-'+i+'">队友 '+(i+1)+'</h4><div class="team-slot-body"><div class="field"><select aria-label="队友 '+(i+1)+'角色" data-path="teammates.'+i+'.character">'+optionsHTML(Guides.teammateOptions(config.character,{selected:t.character}),t.character||'')+'</select></div>';
+      slots+='<section class="team-slot" id="team-panel-'+i+'" aria-label="队友 '+(i+1)+'配置"'+(expandedTeamSlot===i?'':' hidden')+'><div class="team-slot-body"><div class="field"><select aria-label="队友 '+(i+1)+'角色" data-path="teammates.'+i+'.character">'+optionsHTML(Guides.teammateOptions(config.character,{selected:t.character}),t.character||'')+'</select></div>';
       if(c) {
         slots+='<div class="fields" style="margin-top:8px">'+field('命座','teammates.'+i+'.cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+field('精炼','teammates.'+i+'.refine','number',{numeric:true,options:[1,2,3,4,5].map(n=>[n,n])})+field('武器（90级）','teammates.'+i+'.weapon','text',{wide:true,options:Guides.weaponOptions(c.key)})+'</div>'+
           '<div style="margin-top:8px">'+talentFields(i)+'</div>'+
@@ -325,17 +416,70 @@
       }
       slots+='</div></section>';
     }
-    slots='<div class="team-slots">'+slots+'</div>';
+    slots='<div class="team-slots">'+teamPicker()+slots+'</div>';
     if(current._metric?.reaction?.startsWith('lunar')&&[config.character,...(config.teammates||[]).map(t=>t.character)].filter(n=>window.GTeam.MOON.includes(n)).length>=2){const candidates=window.GTeam.moonCandidates(current);slots+='<div class="divider"></div>'+(candidates.length?field('满辉额外月伤来源','conditions.lastNonMoonCaster','text',{wide:true,value:config.conditions.lastNonMoonCaster||'auto',options:[['auto','默认最高可用者（须由其最后施放E/Q）'],...candidates.map(t=>[t.id,t.character+'最后施放E/Q']),['none','当前未触发 / 已过20秒']],help:'不同来源不叠加，实际由最后一名非月兆施法者覆盖；按其当前合格属性计算，最多36%。计算清单会注明采用者。'}):'<p class="help">本队全为月兆角色：没有非月兆E/Q来源，满辉额外公共月伤为0；角色自身的满辉天赋仍分别计入。</p>');}
-    return card('队友与自动共鸣',''+field('辅助面板输入口径','supportPanelMode','text',{wide:true,options:[['base','单人常驻面板（自动联动）'],['combat','实战面板（已含临时增益）']]})+(config.supportPanelMode==='combat'?'<p class="warnings">此配置保留旧实战面板口径，不会再自动叠加辅助属性。要使用新联动，请切换常驻口径并核对原输入。</p>':'')+field('队友增益状态','supportMode','text',{wide:true,options:[['full','可用增益默认满效果'],['manual','自定义触发状态']]})+slots+(full?'':'<div class="divider"></div>'+check('当前角色有护盾','conditions.shielded')+check('附近存在月笼','conditions.moonCage')+check('双岩减抗已施加','conditions.geoShredActive')+check('目标冰附着或冻结','conditions.cryoAura')+check('双草第一层已触发','conditions.dendroFirst')+check('双草第二层已触发','conditions.dendroSecond')+check('主角色正在场上','conditions.onField')+check('目标处于激化状态','conditions.quicken')+check('星扩散旋涡已成立','conditions.vortexActive')),{detail:true,open:true});
+    const base=config.supportPanelMode==='base',settingsKey='team-options:'+tab;
+    const expanded=openedCards.get(settingsKey)??(!full||!base);
+    const options='<details class="team-options" data-card-title="'+settingsKey+'"'+(expanded?' open':'')+'>'+
+      '<summary>辅助设置<small>'+(base?'常驻面板':'实战面板')+' · '+(full?'满效果':'自定义')+'</small></summary>'+
+      field('辅助面板输入口径','supportPanelMode','text',{wide:true,options:[['base','单人常驻面板（自动联动）'],['combat','实战面板（已含临时增益）']]})+
+      (base?'':'<p class="warnings">此配置保留旧实战面板口径，不会再自动叠加辅助属性。要使用新联动，请切换常驻口径并核对原输入。</p>')+
+      field('队友增益状态','supportMode','text',{wide:true,options:[['full','可用增益默认满效果'],['manual','自定义触发状态']]})+
+      (full?'':'<div class="divider"></div>'+check('当前角色有护盾','conditions.shielded')+check('附近存在月笼','conditions.moonCage')+check('双岩减抗已施加','conditions.geoShredActive')+check('目标冰附着或冻结','conditions.cryoAura')+check('双草第一层已触发','conditions.dendroFirst')+check('双草第二层已触发','conditions.dendroSecond')+check('主角色正在场上','conditions.onField')+check('目标处于激化状态','conditions.quicken')+check('星扩散旋涡已成立','conditions.vortexActive'))+'</details>';
+    return card('队友与自动共鸣',slots+options,{detail:true,open:true,setup:'team'});
   }
   function manualBuffCard() {
     const rows=config.teamRows||[];
     return card('补充队友增益','<p class="panel-intro">用于手动补充自动模块之外的效果。这里填额外部分，避免重复输入已经自动计算的同一增益。</p>'+rows.map((row,i)=>'<div class="buff-row"><select data-path="teamRows.'+i+'.key" aria-label="增益类型">'+Object.entries(buffFields).map(([k,l])=>option(k,l,row.key)).join('')+'</select><input type="number" data-path="teamRows.'+i+'.value" value="'+esc(row.value)+'" step="any" aria-label="增益数值"><button class="remove-btn" data-remove-buff="'+i+'" aria-label="删除增益">×</button></div>').join('')+'<button class="add-btn" data-action="add-buff">＋ 添加一项额外增益</button><p class="help">百分比填百分点，例如 25% 填 25；攻击、生命、防御、精通及附加伤害填实际点数。</p>',{detail:true});
   }
+  function importedPanel(){
+    if(config.panelMode!=='artifacts')return '';
+    if(P&&config.artifactInputSource===P.source&&config.profileEquipment?.pieces?.length===5)return 'uid';
+    return config.artifactInputSource==='截图识别后已核对'?'ocr':'';
+  }
+  function resetPanelView(){
+    panelView='';
+    expandedTeamSlot=-1;
+    for(const key of ['character','gear','team','metrics','advanced']){
+      const section=root.querySelector('[data-setup="'+key+'"]');
+      if(section)section.open=key==='team'||key==='character'&&tab==='optimize';
+    }
+    openedCards.delete('marginal:setup:character');
+    openedCards.delete('marginal:setup:gear');
+    openedCards.delete('marginal:setup:team');
+  }
+  function panelEntry(){
+    const imported=importedPanel(),pending=!!(ocr.draft||ocr.busy),view=pending||ocr.error?'ocr':panelView;
+    const blocked=pending||busy;
+    const actions=[['uid','UID 导入'],['ocr','截图识别'],['manual','手动填写']].map(([id,text])=>
+      `<button type="button" data-action="source-${id}"${id==='ocr'?' title="选择圣遗物截图"':''}${id==='uid'?' aria-haspopup="dialog"':' aria-expanded="'+(view===id)+'"'} class="source-choice${(view||imported)===id?' current':''}"${blocked?' disabled':''}>${text}</button>`).join('');
+    let status='';
+    if(view==='choose'){
+      status='<p class="source-hint" role="status">任选一种方式。UID 读取名片展示，截图识别五件圣遗物，也可手填常驻面板。</p>';
+    }else if(imported&&!view){
+      const label=imported==='uid'?'UID 已载入 · 5 件圣遗物':'截图已核对 · 5 件圣遗物';
+      status=`<div class="source-status"><span>${label}</span><button type="button" data-action="panel-details">查看装备</button></div>`;
+    }
+    const controls=`<div class="source-switch" role="group" aria-label="导入或填写角色面板">${actions}</div>`;
+    let content='';
+    if(pending)content=panelCard();
+    else{
+      content=`<div class="source-drop"${view==='ocr'?'':' hidden'}>${ocrPanel()}</div>`+
+        `<div class="source-form"${view==='manual'||view==='details'?'':' hidden'}>${panelCard()}</div>`;
+      if(view==='details'||view==='manual'||view==='ocr')content+='<button type="button" class="source-close" data-action="source-close">收起面板</button>';
+    }
+    return `<section class="card panel-entry" data-setup="panel"><div class="source-head"><h3>角色面板</h3><span>${esc(config.character)}</span></div>${controls}${status}${content}</section>`;
+  }
+  function changeSource(view){
+    if(ocr.draft||ocr.busy||busy)return;
+    ocr.error='';
+    panelView=view;
+    ocr.editTotals=view==='manual';
+    render();
+  }
   function panelCard() {
     if(ocr.busy||ocr.draft)return card(ocr.busy?'正在识别五件圣遗物':'已识别五件 · 待核对采用',ocrPanel(),{tag:'SCREENSHOT / REVIEW'});
-    const mode=ocrPanel()+field('当前属性的输入方式','panelMode','text',{wide:true,options:[['character','填写游戏单人常驻面板'],['artifacts','圣遗物主副属性合计 / 自动导入']]});
+    const mode=field('当前属性的输入方式','panelMode','text',{wide:true,options:[['character','填写游戏单人常驻面板'],['artifacts','圣遗物主副属性合计 / 自动导入']]});
     if(config.panelMode==='artifacts'){
       const keys=Object.keys(E.ROLLS);
       if(config.artifactInputSource===P?.source&&config.profileEquipment?.pieces?.length===5&&!ocr.editTotals){
@@ -365,6 +509,7 @@
   }
   async function recognizeScreenshot(file){
     if(ocr.busy||busy)return;
+    panelView='ocr';
     const fileError=!/^image\/(png|jpeg|webp)$/.test(file?.type||'')?'请选择PNG、JPG或WebP截图。':file.size>15*1024*1024?'截图请小于15MB。':'';
     if(fileError){ocr.error=fileError;render();return;}
     ocr.busy=true;ocr.error='';ocr.draft=null;ocr.confirmed=false;ocr.editTotals=false;ocr.progress=0;ocr.message='正在打开截图…';ocr.controller=new AbortController();render();
@@ -385,7 +530,7 @@
       if(String(next.level)!==String(config.level))delete next.equippedCharacter;
       if(v.actualTalents){const info=window.GTeam.talentInfo(next,null,next.teammates.some(t=>t.character)?'team':'solo');for(const k of ['a','e','q']){const level=Number(v.actualTalents[k])-Number(info.uplift[k]||0);if(!Number.isInteger(level)||level<1||level>10)throw Error('请核对识别配置的天赋等级与命座是否一致。');next.talents[k]=level;}}
       config=next;
-      config.mains=parsed.mains;delete config.profileEquipment;config.artifactPanel=parsed.stats;config.panelExtra={...config.panelExtra,atkPct:parsed.stats.atkPct};config.panelMode='artifacts';config.artifactInputSource='截图识别后已核对';config.artifactPrecision=parsed.precision;ocr.draft=null;ocr.confirmed=false;ocr.editTotals=false;tab='marginal';markDirty();render();await calculate();
+      config.mains=parsed.mains;delete config.profileEquipment;config.artifactPanel=parsed.stats;config.panelExtra={...config.panelExtra,atkPct:parsed.stats.atkPct};config.panelMode='artifacts';config.artifactInputSource='截图识别后已核对';config.artifactPrecision=parsed.precision;ocr.draft=null;ocr.confirmed=false;ocr.editTotals=false;tab='marginal';resetPanelView();markDirty();render();await calculate();
     }catch(e){ocr.error=e.message;render();root.querySelector('.ocr-review, .ocr-upload')?.scrollIntoView({behavior:'smooth',block:'start'});}
   }
   function buffsCard() {
@@ -403,9 +548,100 @@
     return card('间接月/星反应贡献人','<p class="panel-intro">仅对雷云、月笼与旋涡等间接反应使用。填写实际参与该反应的其他角色最终战斗数据；未填写者按0贡献处理，不能代表完整队伍反应伤害。</p>'+field('间接反应目标','conditions.reactionOwnership','text',{wide:true,options:[['owner','只计算主角色的加权贡献'],['team','计算该间接反应的全队总伤害']]})+(config.contributors||[]).map((p,i)=>'<div class="contributor"><div class="fields">'+[['level','等级'],['mastery','精通'],['cpct','暴击率 %'],['cdmg','暴击伤害 %'],['bonus','该反应增伤 %'],['baseBonus','该反应基础提升 %'],['flat','专属固定增伤'],['elevation','擢升 %']].map(([k,l])=>field(l,'contributors.'+i+'.'+k)).join('')+'</div><button class="soft-btn" data-remove-contributor="'+i+'" style="margin-top:8px">删除贡献人</button></div>').join('')+'<button class="add-btn" data-action="add-contributor"'+((config.contributors||[]).length>=3?' disabled':'')+'>＋ 添加贡献人（最多3名）</button><p class="help">每次暴击组合先按完整伤害排序，再按 0.6 / 0.3 / 0.05 / 0.05 加权。期望枚举最多16种组合；星扩散采用独立暴击假设。队友直接技能伤害不混入本角色循环。</p>',{detail:true});
   }
   function goalSwitch(){return '<div class="goal-switch metric-switch">'+M.selected(config).map(m=>'<button data-goal="'+esc(m.id)+'" class="'+(goal===m.id?'active':'')+'">'+esc(m.title)+'</button>').join('')+'</div>';}
-  function emptyResult(mode) {
-    const message=mode==='marginal'?'填写常驻面板或导入圣遗物截图，选择队友和伤害指标后开始计算。':'填写有效副词条预算，选择队友和伤害指标后开始计算。';
-    return `<section class="card empty"><h3>等待计算</h3><p>${message}</p></section>`;
+  // The checklist mirrors required inputs only. The engine still validates every
+  // calculation, including character-specific triggers and team interactions.
+  const supplied=v=>v!==''&&v!=null&&Number.isFinite(Number(v));
+  function panelStep(){
+    if(ocr.busy||ocr.draft)return {key:'panel',title:'角色面板',todo:ocr.busy?'正在识别截图':'核对截图'};
+    const gear=config.panelMode==='artifacts';
+    const prefix=gear?'artifactPanel.':'panel.';
+    const keys=gear?Object.keys(E.ROLLS):['hp','atk','def','mastery','cpct','cdmg','recharge','dmg','phy','heal'];
+    const missing=keys.find(k=>{
+      const val=get(prefix+k);
+      if(!gear&&['heal','phy'].includes(k)&&val==null)return false;
+      return !supplied(val)||!gear&&(['hp','atk','def'].includes(k)&&val<=0||k==='recharge'&&val<100);
+    });
+    let path=missing?prefix+missing:'';
+    if(!gear&&config.character==='玛薇卡'&&config.cons>=2&&!supplied(config.panelExtra?.atkPct)&&!path)path='panelExtra.atkPct';
+    if(gear&&!path){
+      const main=P?.currentMainStats(config)||E.artifactMainStats(config.mains);
+      const low=keys.find(k=>config.artifactPanel[k]<main[k]-1e-8);
+      if(low)path=prefix+low;
+    }
+    const loaded=importedPanel();
+    return {key:'panel',title:'角色面板',path,todo:path?(gear?'核对属性合计':'导入或填写面板'):'',
+      label:loaded==='uid'?'UID 已载入 · 5 件圣遗物':loaded==='ocr'?'已核对截图':gear?'圣遗物属性合计':'单人常驻面板'};
+  }
+  function teamStep(){
+    const members=config.teammates,seen=new Set([config.character]);
+    const entry={key:'team',title:'队伍配置',label:members.map(t=>t.character).filter(Boolean).join('、')};
+    if(!entry.label)return {...entry,slot:0,todo:'添加队友',note:'还需选择 1 名队友'};
+    let ctx=config;
+    try{ctx=window.GSupport.preset(copy(M.configFor(config,activeMetric())));}catch{/* Still choosing a metric. */}
+    for(const [slot,t] of members.entries()){
+      if(!t.character)continue;
+      const path='teammates.'+slot+'.';
+      if(seen.has(t.character))return {...entry,slot,path:path+'character',todo:'更换重复角色',note:t.character+' 已在队伍中'};
+      seen.add(t.character);
+      if(!t.weapon)return {...entry,slot,path:path+'weapon',todo:'选择队友武器',note:'为'+t.character+'选择武器'};
+      const current=config.supportMode==='full'?ctx.teammates?.[slot]||t:t;
+      const required=window.GTeam.supportInputs(current,config.supportMode==='full'||config.supportPanelMode==='base'?ctx:undefined);
+      const field=required.find(k=>!supplied(t.panel?.[k])||['hp','atk','def'].includes(k)&&t.panel[k]<=0);
+      if(field)return {...entry,slot,path:path+'panel.'+field,todo:'填写队友面板',note:'填写'+t.character+'的'+(E.LABELS[field]||field)};
+    }
+    return entry;
+  }
+  function setupSteps(){
+    if(tab==='formulas')return [];
+    if(tab==='weapons'){
+      const rows=W.settings(config).rows;
+      const missing=rows.findIndex(r=>r.enabled&&!r.weapon);
+      return [teamStep(),{key:'weapons',todo:missing>=0||!rows.some(r=>r.enabled)?'选择对比武器':'',path:missing>=0?'weaponComparison.rows.'+missing+'.weapon':''}];
+    }
+    const main=Object.keys(mainOptions).find(k=>!mainOptions[k].includes(config.mains[k]));
+    const steps=[
+      {key:'character',title:'角色与武器',label:setupBrief('character'),todo:config.weapon?'':'选择主角武器',path:config.weapon?'':'weapon'},
+      {key:'gear',title:'圣遗物',label:setupBrief('gear'),todo:main?'选择主属性':'',path:main?'mains.'+main:''},
+      teamStep(),
+      {key:'metrics',title:'伤害指标',label:setupBrief('metrics'),todo:M.selected(config).length?'':'选择伤害指标'}
+    ];
+    if(tab==='marginal')steps.unshift(panelStep());
+    else steps.splice(2,0,{key:'budget',title:'有效副词条预算',label:setupBrief('budget'),path:'budget',todo:supplied(config.budget)&&config.budget>=0&&config.budget<=60?'':'填写词条预算'});
+    return steps;
+  }
+  function guideTo(step){
+    if(!step)return;
+    if(step.key==='panel'){
+      if(!ocr.draft&&!ocr.busy){
+        const manual=!!step.path&&(panelView==='manual'||config.panelMode==='artifacts'||Object.values(config.panel||{}).some(v=>Number(v)>0));
+        changeSource(step.todo?(manual?'manual':'choose'):importedPanel()?'details':'manual');
+      }
+    }
+    if(step.key==='team'){
+      const index=step.slot??Math.max(0,config.teammates.findIndex(t=>t.character));
+      const select=focusTeamSlot(index);
+      if(!step.path||step.path.endsWith('.character'))return select;
+    }
+    const box=root.querySelector('[data-setup="'+step.key+'"]');
+    if(box?.tagName==='DETAILS')box.open=true;
+    const target=step.path&&root.querySelector('[data-path="'+step.path+'"]');
+    const focus=target&&!target.closest('[hidden]')?target:step.key==='weapons'?root.querySelector('.comparison-weapon-choice input, [data-action="add-weapon"]'):
+      step.key==='panel'?root.querySelector('.ocr-confirm input, .source-choice:not(:disabled)'):box?.querySelector('.card-body input:not([type="hidden"]), .card-body select');
+    const anchor=focus||box;
+    anchor?.scrollIntoView({block:'center'});
+    focus?.focus({preventScroll:true});
+  }
+  function emptyResult(){
+    if(busy)return '';
+    const steps=setupSteps(),pending=steps.filter(s=>s.todo);
+    const heading=pending.length===1?(pending[0].note||pending[0].todo):pending.length?'还需补全 '+pending.length+' 项':'基础配置已齐';
+    const desc=tab==='optimize'?'按给定词条预算，分别寻找各指标的最优分配。':'用当前装备计算伤害，比较下一次强化的收益。';
+    return `<section class="card setup-review" aria-label="计算前检查">
+      <div class="review-heading"><div><h3>${esc(heading)}</h3><p>${desc}</p></div><span>${steps.length-pending.length} / ${steps.length}</span></div>
+      <div class="review-list">${steps.map(s=>`<button type="button" class="review-row${s.todo?' incomplete':''}" data-guide="${s.key}">
+        <span class="review-check" aria-label="${s.todo?'待补全':'已设置'}">${s.todo?'':'✓'}</span>
+        <strong>${s.title}</strong><span class="review-value">${esc(s.todo?(s.note||s.todo):s.label)}</span><span class="review-go" aria-hidden="true">›</span></button>`).join('')}</div>
+    </section>`;
   }
   function critPanel(r){
     const reference=r.referenceCrit||r.panel,details=r.details||[];
@@ -423,15 +659,29 @@
     if(body&&calls.length===6){const hits=calls.map(c=>c.hit),same=hits.slice(0,5).every(n=>Math.abs(n-hits[0])<.01);html+='<p class="help skirk-hits">Q灭本体逐段暴击：'+(same?'前5段各 <strong class="num">'+fmt(hits[0])+'</strong>；末段 <strong class="num">'+fmt(hits[5])+'</strong>':hits.map(n=>fmt(n)).join(' / '))+'。</p>';}
     return html;
   }
-  function resultSummary(result,mains){
-    const formula=window.GDamageFormula?.render(result)||'',extra=result.axis?axisBreakdown(result):skirkResultState(result);
-    return `<section class="card result-card team">
-      <h3>组队伤害</h3>
-      <p class="team-metric-title">${esc(activeMetric()?.title||'所选伤害指标')}</p>
+  function resultSummary(team,optimized){
+    const result=optimized?team:team.base;
+    const best=optimized?null:team.changes.reduce((top,row)=>Number.isFinite(row.rawRate)&&row.rawRate>(top?.rawRate??1e-9)?row:top,null);
+    const recommendation=best?`<div class="roll-priority">
+      <span>优先强化 <strong>${esc(best.name)}</strong></span>
+      <span>平均强化一次 <strong class="num">${pct(best.rawRate)}</strong></span>
+    </div>`:'';
+    return `<div class="result-heading">
+      <h3>${esc(activeMetric()?.title||'所选伤害指标')}</h3>
+      ${teamReport(team)}
+    </div>
+    <div class="damage-focus">
       <dl class="team-damage-summary">
         <div><dt>期望伤害</dt><dd class="damage-big num">${fmt(result.total)}</dd></div>
         <div><dt>全暴击伤害</dt><dd class="team-critical-damage num">${fmt(result.critical)}</dd></div>
       </dl>
+      ${recommendation}
+    </div>
+    ${optimized?allocationCard(team):substatScoreCard(team)}`;
+  }
+  function damageDetails(result,mains){
+    const formula=window.GDamageFormula?.render(result)||'',extra=result.axis?axisBreakdown(result):skirkResultState(result);
+    return `<section class="card damage-details">
       ${formula?formula+extra:extra+critPanel(result)}
       <div class="result-bottom">沙 ${esc(E.LABELS[mains?.sands])} / 杯 ${esc(E.LABELS[mains?.goblet])} / 冠 ${esc(E.LABELS[mains?.circlet])}</div>
     </section>`;
@@ -485,8 +735,12 @@
       <div class="bar-track" aria-hidden="true"><div class="bar-fill team" style="width:${100*value/max}%"></div></div>
       <span class="roll-count team num">${fmt(value,2)}</span>
     </div>`).join('');
-    return card('有效副词条分配',`<div class="allocation-legend">合计 <strong class="num">${fmt(total,2)}</strong> 等效词条</div>
-      <div class="allocation-card">${rows||'<p class="muted">本次未分配副词条。</p>'}</div>`);
+    return `<div class="result-allocation">
+      <div class="result-heading"><h4>有效副词条分配</h4>
+        <div class="allocation-legend">合计 <strong class="num">${fmt(total,2)}</strong> 等效词条</div>
+      </div>
+      <div class="allocation-card">${rows||'<p class="muted">本次未分配副词条。</p>'}</div>
+    </div>`;
   }
   function settlementCaption(result,changes){
     const view=window.GSettlement?.describe(result,changes);
@@ -563,35 +817,29 @@
     const title='有效词条数与分配完成度';
     const count=Number.isFinite(score.count)?`<div><p class="roll-score-label">有效副词条总数</p>
       <p class="roll-score-number">${score.estimated?'约 ':''}<strong class="num">${fmt(score.count,2)}</strong> 条</p></div>`:'';
-    if(score.error)return card(title,count+`<p class="help">${esc(score.error)}</p>`);
+    if(score.error)return `<section class="roll-score" aria-label="${title}">${count}<p class="help">${esc(score.error)}</p></section>`;
     const rows=score.active.filter(key=>(score.allocation[key]||score.optimum.allocation[key]||0)>0).map(key=>
       `<tr><th scope="row">${esc(E.LABELS[key])}</th><td>${fmt(score.allocation[key]||0,2)}</td><td>${fmt(score.optimum.allocation[key]||0,2)}</td></tr>`).join('');
-    return card(title,`<section class="roll-score" data-score-scope="team">
+    return `<section class="roll-score" data-score-scope="team" aria-label="${title}">
       <div class="roll-score-metrics">${count}<div>
         <p class="roll-score-label">达到同词条数最优参考</p>
         <p class="roll-score-number"><strong class="num">${fmt(score.percentage,2)}%</strong></p>
       </div></div>
-      <p class="roll-score-damage">当前期望 <strong class="num">${fmt(result.base.total)}</strong>
-        <span>最优参考 <strong class="num">${fmt(score.optimum.total)}</strong></span>
-      </p>
+      <p class="roll-score-damage">同词条数最优期望 <strong class="num">${fmt(score.optimum.total)}</strong></p>
       <details class="method-details"><summary>查看当前与最优分配</summary>
         <table class="data-table roll-score-table"><thead><tr><th>副属性</th><th>当前条数</th><th>最优条数</th></tr></thead><tbody>${rows}</tbody></table>
         <p class="help">同预算对比沿用当前装备及主属性，副词条采用连续搜索。</p>
       </details>
-    </section>`).replace('class="card"','class="card substat-score-card"');
+    </section>`;
   }
   function resultContent(mode) {
     const team=teamResult(mode);
     if(!team)return emptyResult(mode);
     if(team.error)return `<p class="error" role="alert">${esc(team.error)}</p>`;
-    if(mode==='optimize'){
-      return `<div class="result-grid">${resultSummary(team,team.mains)}</div>`+
-        teamReport(team)+allocationCard(team)+gainTable(team,team.marginal,team.active,true)+traceCard(team);
-    }
-    const best=team.changes.reduce((top,row)=>row.rawRate>(top?.rawRate??1e-9)?row:top,null);
-    const recommendation=best?`<div class="recommendation"><strong>当前更值得强化：${esc(best.name)} · ${pct(best.rawRate)}</strong></div>`:'';
-    return `<div class="result-grid">${resultSummary(team.base,team.inputMains)}</div>`+substatScoreCard(team)+recommendation+
-      teamReport(team)+gainTable(team.base,team.changes,team.substatScore?.active)+traceCard(team.base);
+    const optimized=mode==='optimize',result=optimized?team:team.base;
+    const gains=optimized?gainTable(team,team.marginal,team.active,true):gainTable(team.base,team.changes,team.substatScore?.active);
+    return `<div class="result-grid"><section class="card result-card team">${resultSummary(team,optimized)}</section></div>`+
+      gains+damageDetails(result,optimized?team.mains:team.inputMains)+traceCard(result);
   }
   function supportPanelReport(t){
     const p=t?.panelDetails;if(!p||!p.required?.length)return '';
@@ -638,14 +886,14 @@
     const c=E.character(config.character),s=comparisonSettings(),levels=Object.keys(c.stats.details).filter(k=>['80','80+','90','100'].includes(k));
     const setFields=field('圣遗物套装','setChoice','text',{wide:true,options:Guides.artifactOptions(c.key)})+(config.setChoice==='two'?['0','1'].map(i=>field('两件套 '+(Number(i)+1),'sets.'+i+'.name','text',{options:[['','请选择'],...D.artifacts.filter(a=>a.maxRarity===5).map(a=>[a.name,a.name])]})).join(''):'');
     const mainFields=Object.keys(mainOptions).map(slot=>field(({sands:'时之沙',goblet:'空之杯',circlet:'理之冠'})[slot],'weaponComparison.mains.'+slot,'text',{options:[['auto','自动寻优'],...mainOptions[slot].map(key=>[key,E.LABELS[key]])]})).join('');
-    return card('主C配置','<div class="comparison-main-top">'+characterPicker(true)+field('角色等级','level','text',{options:levels.map(k=>[k,k+'级'])})+field('命座','cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+'<div class="fields comparison-main-set">'+setFields+'</div></div>'+(c.talentMale?'<div class="fields">'+field('旅行者','travelerGender','text',{options:[['female','荧'],['male','空']]})+'</div>':'')+'<div class="comparison-main-bottom"><div>'+talentFields()+'</div><div class="fields three">'+mainFields+'</div></div>');
+    return card('主C配置','<div class="comparison-main-top">'+characterPicker(true)+field('角色等级','level','text',{options:levels.map(k=>[k,k+'级'])})+field('命座','cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+'<div class="fields comparison-main-set">'+setFields+'</div></div>'+(c.talentMale?'<div class="fields">'+field('旅行者','travelerGender','text',{options:[['female','荧'],['male','空']]})+'</div>':'')+'<div class="comparison-main-bottom"><div>'+talentFields()+'</div><div class="fields three">'+mainFields+'</div></div>',{setup:'character',open:true});
   }
   function comparisonWeaponCard(){
     const s=comparisonSettings(),rows=s.rows.map((row,i)=>'<div class="comparison-weapon-choice"><div class="comparison-weapon-select"><input type="checkbox" aria-label="参与对比：'+esc(row.weapon||'武器'+(i+1))+'" data-path="weaponComparison.rows.'+i+'.enabled"'+(row.enabled?' checked':'')+'><select aria-label="对比武器 '+(i+1)+'" data-path="weaponComparison.rows.'+i+'.weapon">'+optionsHTML(Guides.weaponOptions(config.character),row.weapon)+'</select><button type="button" class="remove-btn" data-remove-weapon="'+i+'" aria-label="删除对比武器 '+(i+1)+'">×</button></div><div class="comparison-refine-line"><label for="compare-refine-'+i+'">精炼</label><select id="compare-refine-'+i+'" data-number="true" data-path="weaponComparison.rows.'+i+'.refine">'+[1,2,3,4,5].map(n=>option(n,'精炼'+n,row.refine)).join('')+'</select></div></div>').join('');
     return card('对比武器',rows+'<button class="add-btn" data-action="add-weapon"'+(s.rows.length>=60?' disabled':'')+'>＋ 添加武器</button><button class="primary comparison-start" data-action="calculate"'+(busy?' disabled':'')+'>'+(busy?'计算中…':'开始对比')+'</button>'+(busy?'<button class="soft-btn comparison-start" data-action="cancel-weapons">取消对比</button>':''));
   }
-  function comparisonResults(){
-    const data=results.weapons;
+  function comparisonResults(reset=false){
+    const data=reset?null:results.weapons;
     if(!data)return card('期望伤害排名','<div class="comparison-empty">选好队伍和对比武器后开始计算。</div>');
     const labels=['sands','goblet','circlet'],names={sands:'沙',goblet:'杯',circlet:'冠'};
     const rows=data.rows.map((row,index)=>{
@@ -663,7 +911,7 @@
   function comparisonPage(){
     const s=comparisonSettings();
     const conditions=card('对比条件','<div class="fields comparison-conditions">'+field('伤害指标','weaponComparison.metricId','text',{wide:true,options:M.definitions(config).map(m=>[m.id,m.title])})+field('有效副词条总数','budget','number',{min:0,max:60,step:.1})+'</div>');
-    return '<div class="comparison-page"><h2>组队武器对比</h2>'+comparisonCharacterCard()+'<div class="comparison-team">'+teammatesCard()+'</div>'+conditions+'<div class="comparison-extra">'+axisSettingsCard()+metricSettingsCard()+manualBuffCard()+buffsCard()+contributorsCard()+'</div><div class="comparison-bottom"><aside>'+comparisonWeaponCard()+'</aside><section class="results '+(dirty?'stale':'')+'"><div class="calculate-line"><span class="status-msg">'+(busy?'正在逐把武器重新优化…':dirty&&results.weapons?'配置已变化，请重新计算':'')+'</span><button class="soft-btn" data-action="weapon-csv"'+(!results.weapons||dirty||busy?' disabled':'')+'>导出结果</button></div>'+(busy?'<div class="progress"><div style="width:'+progress+'%"></div></div>':'')+(error?'<div class="error" role="alert">'+esc(error)+'</div>':'')+comparisonResults()+'</section></div></div>';
+    return '<div class="comparison-page"><h2>组队武器对比</h2>'+comparisonCharacterCard()+'<div class="comparison-team">'+teammatesCard()+'</div>'+conditions+'<div class="comparison-extra">'+advancedCard()+'</div><div class="comparison-bottom"><aside>'+comparisonWeaponCard()+'</aside><section class="results '+(dirty?'stale':'')+'"><div class="calculate-line"><span class="status-msg">'+(busy?'正在逐把武器重新优化…':dirty&&results.weapons?'配置已变化，请重新计算':'')+'</span><button class="soft-btn" data-action="weapon-csv"'+(!results.weapons||dirty||busy?' disabled':'')+'>导出结果</button></div>'+(busy?'<div class="progress"><div style="width:'+progress+'%"></div></div>':'')+(error?'<div class="error" role="alert">'+esc(error)+'</div>':'')+'<div data-result-body>'+(dirty&&!busy?comparisonResults(true):comparisonResults())+'</div>'+'</section></div></div>';
   }
   function formulasPage() {
     function formula(title,eq,body){return '<section class="card formula-card"><div class="card-head"><h3>'+title+'</h3><span class="section-tag">FORMULA</span></div><div class="formula-body"><div class="equation">'+eq+'</div>'+body+'</div></section>';}
@@ -687,13 +935,59 @@
     return '<div class="appearance-switch" role="group" aria-label="网站配色">'+appearance.styles.map(({id,label,name})=>
       '<button type="button" data-appearance="'+id+'" title="'+name+'" aria-label="'+name+'" aria-pressed="'+(appearance.current===id)+'">'+label+'</button>').join('')+'</div>';
   }
+  function pageHeader(){
+    return `<header class="topbar"><div class="topbar-inner">
+      <div class="brand"><div class="brand-icon" aria-hidden="true">✧</div><div><h1>提瓦特词条实验室</h1><p>TEYVAT · ARTIFACT STAT LAB</p></div></div>
+      <div class="top-actions">
+        <span class="badge">原神 ${esc(D.version)} · 月 / 星反应</span>
+        <button class="soft-btn" data-action="profiles" aria-haspopup="dialog"><span>角色</span>档案</button>
+        <details class="settings-menu">
+          <summary class="soft-btn">设置</summary>
+          <div class="settings-body">
+            <strong>网站配色</strong>${appearancePicker()}
+            <div class="config-tools">
+              <button data-action="import">导入配置文件</button>
+              <button data-action="export">导出配置文件</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div></header>`;
+  }
+  function advancedCard(){
+    return card('高级设置',axisSettingsCard()+metricSettingsCard()+manualBuffCard()+buffsCard()+contributorsCard(),{setup:'advanced'});
+  }
+  function mobileActions(){
+    const top='<button type="button" class="back-to-top" data-action="back-to-top" aria-label="返回顶部"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 14l6-6 6 6M6 4h12"/></svg><span>顶部</span></button>';
+    return top+(tab==='formulas'?'':`<div class="mobile-actions">
+      <button class="soft-btn" data-action="back-to-top">顶部</button>
+      <button class="soft-btn" data-action="view-results" hidden>查看结果</button>
+      <button class="primary" data-action="calculate">开始计算</button>
+    </div>`);
+  }
+  function syncActions(){
+    if(tab==='formulas')return;
+    const next=setupSteps().find(s=>s.todo);
+    const label=busy?'计算中…':next?next.todo:tab==='weapons'?'开始对比':tab==='optimize'?'计算组队最优':'计算词条收益';
+    for(const button of root.querySelectorAll('[data-action="calculate"]')){
+      button.textContent=label;button.disabled=busy;
+    }
+    const view=root.querySelector('[data-action="view-results"]');
+    if(view)view.hidden=busy||dirty||!resultSnapshots[tab]||!!ocr.draft||ocr.busy;
+  }
+  function scrollToResults(){
+    const section=root.querySelector('.results');
+    if(!section)return;
+    if(window.matchMedia('(max-width: 1000px)').matches||section.getBoundingClientRect().top<76)
+      section.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  }
   function teamCalculationPage(mode) {
     const optimized=mode==='optimize';
-    const overview=metricOverview(mode);
-    const status=busy?'正在计算…':dirty?'配置已变化，请重新计算':'';
+    const overview=!busy?metricOverview(mode):'';
+    const status=busy?'正在计算…':dirty&&resultSnapshots[mode]?'配置已变化，请重新计算':'';
     const canExport=M.selected(config).some(metric=>{const r=teamResult(mode,metric.id);return r&&!r.error;});
-    const sidebar=characterCard()+(optimized?'':panelCard())+artifactsCard()+
-      (optimized?budgetCard():'')+metricsCard()+metricSettingsCard()+teammatesCard()+axisSettingsCard()+manualBuffCard()+buffsCard()+contributorsCard();
+    const sidebar=(optimized?'':panelEntry())+characterCard()+artifactsCard()+
+      teammatesCard()+(optimized?budgetCard():'')+metricsCard()+advancedCard();
     return `<div class="layout">
       <aside class="sidebar">${sidebar}</aside>
       <section class="results team-results${dirty?' stale':''}">
@@ -709,20 +1003,27 @@
         <p class="status-msg" role="status">${status}</p>
         ${busy?'<div class="progress"><div style="width:'+progress+'%"></div></div>':''}
         ${error?`<div class="error" role="alert">${esc(error)}</div>`:''}
-        ${overview|| (M.selected(config).length>1?goalSwitch():'')}
-        ${resultContent(mode)}
+        <div data-result-body>${teamBody(mode,overview)}</div>
       </section>
     </div>`;
+  }
+  function teamBody(mode,overview=metricOverview(mode)){
+    if(busy)return '';
+    if(!dirty&&overview)return overview+resultContent(mode);
+    const last=teamResult(mode);
+    // Keep a completed calculation available for comparison, never stale errors.
+    const previous=last&&!last.error?`<details class="previous-result"><summary>上次计算结果 · 配置已更改</summary>${resultContent(mode)}</details>`:'';
+    return emptyResult()+previous;
   }
   function render() {
     ocrDragDepth=0;
     for(const d of root.querySelectorAll('details[data-card-title]'))openedCards.set(d.dataset.cardTitle,d.open);
     config.setChoice=config.setChoice||'none';
     if(!M.selected(config).some(m=>m.id===goal))goal=M.selected(config)[0]?.id||'';
-    root.innerHTML='<header class="topbar"><div class="topbar-inner"><div class="brand"><div class="brand-icon">✧</div><div><h1>提瓦特词条实验室</h1><p>TEYVAT · ARTIFACT STAT LAB</p></div></div>'+appearancePicker()+'<div class="top-actions"><span class="badge">原神 '+D.version+' · 月 / 星反应</span><button class="soft-btn" data-action="profiles" aria-haspopup="dialog">角色档案</button><button class="soft-btn" data-action="import">导入配置</button><button class="soft-btn" data-action="export">保存配置 ↓</button></div></div></header><main class="workspace"><nav class="main-nav">'+[['optimize','最优分配'],['marginal','词条收益'],['weapons','武器对比'],['formulas','公式与数据']].map(([k,l],i)=>'<button class="nav-btn '+(tab===k?'active':'')+'" data-tab="'+k+'"><span class="nav-num">0'+(i+1)+'</span>'+l+'</button>').join('')+'</nav>'+
+    root.innerHTML=pageHeader()+'<main class="workspace"><nav class="main-nav" aria-label="计算工具">'+[['optimize','最优分配'],['marginal','词条收益'],['weapons','武器对比'],['formulas','公式与数据']].map(([k,l],i)=>'<button class="nav-btn '+(tab===k?'active':'')+'" aria-current="'+(tab===k?'page':'false')+'" data-tab="'+k+'"><span class="nav-num">0'+(i+1)+'</span>'+l+'</button>').join('')+'</nav>'+
       (tab==='formulas'?formulasPage():tab==='weapons'?comparisonPage():teamCalculationPage(tab))+
-      '<footer class="footer"><span>五星圣遗物 · 花与羽毛固定 · 输入的技能条件与增益决定结果</span><span><a href="USER_GUIDE.html" target="_blank">使用说明与覆盖范围</a> · '+(window.location.protocol==='file:'?'':'<a href="teyvat-offline.zip" download>下载离线版</a> · ')+'<a href="THIRD_PARTY_NOTICES.txt" target="_blank">许可信息</a> · 本地保存</span></footer></main>'+(tab==='formulas'?'':'<div class="mobile-actions"><button class="soft-btn" data-action="view-results">查看结果 ↑</button><button class="primary" data-action="calculate"'+(busy?' disabled':'')+'>'+(busy?'计算中…':'计算所选指标 →')+'</button></div>')+'<button type="button" class="back-to-top'+(tab==='formulas'?'':' above-mobile-actions')+'" data-action="back-to-top" aria-label="返回顶部" title="返回顶部"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 14l6-6 6 6M6 4h12"/></svg><span>顶部</span></button>'+'<input class="hidden" type="file" id="config-file" accept=".json">';
-    pendingOcrUi();
+      '<footer class="footer"><span>五星圣遗物 · 花与羽毛固定 · 输入的技能条件与增益决定结果</span><span><a href="USER_GUIDE.html" target="_blank">使用说明与覆盖范围</a> · '+(window.location.protocol==='file:'?'':'<a href="teyvat-offline.zip" download>下载离线版</a> · ')+'<a href="THIRD_PARTY_NOTICES.txt" target="_blank">许可信息</a> · 本地保存</span></footer></main>'+mobileActions()+'<input class="hidden" type="file" id="config-file" accept=".json">';
+    syncActions();pendingOcrUi();
   }
   function sync() {
     config.minRecharge={solo:100,team:100};config.reservedRechargeRolls={solo:0,team:0};
@@ -742,16 +1043,37 @@
     else if(config.setChoice)config.sets=[{name:config.setChoice,count:4}];
     config.autoMains=false;save();
   }
-  function markDirty(){dirty=true;sync();root.querySelector('.results')?.classList.add('stale');const s=root.querySelector('.status-msg');if(s&&!busy)s.textContent='配置已变化，请重新计算';}
+  function markDirty(){
+    dirty=true;error='';sync();
+    const section=root.querySelector('.results');
+    section?.classList.add('stale');
+    const s=root.querySelector('.status-msg');
+    if(s&&!busy)s.textContent=resultSnapshots[tab]?'配置已变化，请重新计算':'';
+    if(!busy){
+      const body=root.querySelector('[data-result-body]');
+      if(body){
+        const checklist=body.querySelector('.setup-review');
+        if(checklist)checklist.outerHTML=emptyResult();
+        else body.innerHTML=tab==='weapons'?comparisonResults(true):teamBody(tab);
+      }
+      section?.querySelector('.error')?.remove();
+      const csv=root.querySelector('[data-action="csv"],[data-action="weapon-csv"]');
+      if(csv)csv.disabled=true;
+      for(const brief of root.querySelectorAll('[data-brief]'))brief.textContent=setupBrief(brief.dataset.brief);
+      syncActions();
+    }
+  }
   function selectCharacter(key) {
+    rememberCharacter(key);
     ocr.controller?.abort();ocr.draft=null;ocr.error='';ocr.confirmed=false;ocr.editTotals=false;
     const old=config;config=E.defaultConfig(key);config.metricRevision=1;config.budget=old.budget;config.rollQuality=old.rollQuality;config.teammates=old.teammates||[];config.teamRows=old.teamRows||[];config.team=old.team||{};config.supportMode=old.supportMode||'full';config.supportPanelMode=old.supportPanelMode||'base';
     config.panelMode='character';
     config.metricSettings=M.settings({metricSettings:{artifactMode:old.metricSettings?.artifactMode||'full',weaponMode:old.metricSettings?.weaponMode||'full',stellarHits:old.metricSettings?.stellarHits??10}});goal='';
-    config.mains={sands:'',goblet:'',circlet:''};config.weapon='';config.setChoice='none';results={optimize:{},marginal:{}};error='';dirty=true;save();render();
+    config.mains={sands:'',goblet:'',circlet:''};config.weapon='';config.setChoice='none';results={optimize:{},marginal:{}};error='';dirty=true;resetPanelView();save();render();
   }
   function setCharacterListOpen(open){
     const box=document.getElementById('character-results'),toggle=document.getElementById('character-list-toggle');if(!box)return;
+    document.getElementById('character-popup')?.classList.toggle('hidden',!open);
     box.classList.toggle('hidden',!open);
     box.closest('.card')?.classList.toggle('character-list-open',open);
     if(toggle){const label=open?'收起角色列表':'展开角色列表';toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',label);toggle.setAttribute('title',label);}
@@ -760,9 +1082,30 @@
     const box=document.getElementById('character-results');if(!box||box.classList.contains('hidden'))return;
     setCharacterListOpen(false);const input=document.getElementById('character-search');if(input)input.value=config.character;
   }
-  function showSearch(query='') {
-    const box=document.getElementById('character-results');if(!box)return;const q=query.trim(),hits=D.characters.filter(c=>!q||c.key.includes(q)||c.name.includes(q));
-    box.innerHTML=hits.length?hits.map(c=>'<button type="button" data-character="'+esc(c.key)+'"'+(c.key===config.character?' class="character-current" aria-current="true"':'')+'><span class="element '+c.element+'">'+E.ELEMENT[c.element]+'</span><span>'+esc(c.key)+'</span><small style="margin-left:auto">'+E.WEAPON[c.weapon]+'</small></button>').join(''):'<div class="card-body" style="padding-top:12px">未找到已实装角色</div>';
+  function showSearch(query='',element) {
+    const box=document.getElementById('character-results');if(!box)return;
+    const q=query.trim(),filters=document.getElementById('character-filters');
+    // A new opening always shows the full catalog. Typing keeps the current element.
+    element??=box.classList.contains('hidden')?'':filters?.dataset.element||'';
+    if(filters){
+      filters.dataset.element=element;
+      for(const option of filters.querySelectorAll('button'))option.setAttribute('aria-pressed',String(option.dataset.filterElement===element));
+      filters.onclick=event=>{
+        const option=event.target.closest('button[data-filter-element]');
+        if(option)showSearch(q,option.dataset.filterElement);
+      };
+      filters.onkeydown=event=>{
+        if(event.key==='ArrowDown'){event.preventDefault();box.querySelector('button')?.focus();}
+      };
+    }
+    const matches=D.characters.filter(c=>(!element||c.element===element)&&(!q||c.key.includes(q)||c.name.includes(q)));
+    const recent=recentCharacters.map(key=>matches.find(c=>c.key===key)).filter(Boolean);
+    const hits=[...recent,...matches.filter(c=>!recent.includes(c))];
+    box.innerHTML=hits.length?hits.map(c=>'<button type="button" data-character="'+esc(c.key)+'"'+(c.key===config.character?' class="character-current" aria-current="true"':'')+'>'+
+      '<span class="element '+c.element+'">'+E.ELEMENT[c.element]+'</span><span>'+esc(c.key)+'</span>'+
+      (recent.includes(c)?'<small class="character-recent">最近</small>':'')+
+      '<small style="margin-left:auto">'+E.WEAPON[c.weapon]+'</small></button>').join(''):
+      '<div class="character-empty" role="status">'+(element?'当前元素下无匹配角色，试试「全部」':'未找到已实装角色')+'</div>';
     box.scrollTop=0;setCharacterListOpen(true);
   }
   function toggleCharacterList(){const box=document.getElementById('character-results');if(box?.classList.contains('hidden'))showSearch('');else closeCharacterList();}
@@ -771,10 +1114,12 @@
   function loadConfiguration(input, openPanel=false){
     const next=readConfig(input);
     ocr.controller?.abort();ocr.draft=null;ocr.error='';ocr.confirmed=false;ocr.editTotals=false;
-    config=next;invalidInputs.clear();goal='';results={optimize:{},marginal:{},weapons:null};
+    config=next;rememberCharacter(config.character);invalidInputs.clear();goal='';results={optimize:{},marginal:{},weapons:null};
     for(const key of Object.keys(resultSnapshots))resultSnapshots[key]='';
     if(openPanel)tab='marginal';
+    resetPanelView();
     dirty=true;error='';sync();render();
+    if(openPanel)window.scrollTo?.({top:0,left:0});
   }
   function validate({comparison=false}={}) {
     if(invalidInputs.size)throw new Error('请先修正尚未有效填写的技能参数 JSON。');
@@ -828,7 +1173,7 @@
         }
       }
     }
-    resultSnapshots[mode]=JSON.stringify(snapshot);if(config.character!==snapshot.character)results[mode]={};busy=false;dirty=JSON.stringify(snapshot)!==JSON.stringify(config);render();if(window.matchMedia('(max-width: 1000px)').matches)root.querySelector('.results')?.scrollIntoView({behavior:'smooth',block:'start'});
+    resultSnapshots[mode]=JSON.stringify(snapshot);if(config.character!==snapshot.character)results[mode]={};busy=false;dirty=JSON.stringify(snapshot)!==JSON.stringify(config);render();if(tab===mode)scrollToResults();
   }
   async function calculateWeapons(){
     if(ocr.busy||ocr.draft){error='请先完成或放弃当前截图识别，再进行武器对比。';render();return;}
@@ -838,9 +1183,9 @@
       const compared=await W.compare(snapshot,(p,item)=>{progress=p*100;const bar=root.querySelector('.progress div');if(bar)bar.style.width=progress+'%';const message=root.querySelector('.status-msg');if(message)message.textContent='正在优化 '+item.weapon+'（'+(item.index+1)+' / '+item.total+'）';},{signal:weaponController.signal});
       if(config.character===snapshot.character){results.weapons=compared;resultSnapshots.weapons=JSON.stringify(snapshot);comparisonAudit=0;}
     }catch(e){if(e.name==='AbortError')error='已取消对比，保留上一次结果。';else error=e.message;}
-    finally{busy=false;weaponController=null;dirty=JSON.stringify(snapshot)!==JSON.stringify(config);render();if(window.matchMedia('(max-width: 1000px)').matches)root.querySelector('.results')?.scrollIntoView({block:'start',behavior:'smooth'});}
+    finally{busy=false;weaponController=null;dirty=JSON.stringify(snapshot)!==JSON.stringify(config);render();if(tab==='weapons')scrollToResults();}
   }
-  function imageDropZone(event){return event.target?.closest?.('.ocr-upload')||event.target?.parentElement?.closest?.('.ocr-upload');}
+  function imageDropZone(event){return event.target?.closest?.('.ocr-upload, [data-action="source-ocr"]')||event.target?.parentElement?.closest?.('.ocr-upload');}
   function draggingFiles(data){return Array.from(data?.types||[]).includes('Files')||Array.from(data?.items||[]).some(item=>item.kind==='file')||!!data?.files?.length;}
   function clearImageDrag(zone=root.querySelector('.ocr-upload')){ocrDragDepth=0;zone?.classList.remove('drag-over');}
   document.addEventListener('dragenter',event=>{
@@ -884,6 +1229,10 @@
     if(el.dataset.path) {
       const path=el.dataset.path;
       if(path.startsWith('artifactPanel.'))markArtifactManual();
+      if(/^teammates\.\d\.character$/.test(path)){
+        const index=Number(path.split('.')[1]);
+        while(config.teammates.length<index)config.teammates.push({});
+      }
       if(path!=='metricSettings.ownBuffMode'||el.value==='custom')customSelfFor(path);
       set(path,controlValue(el));
       if(path==='weapon')delete config.equippedWeapon;
@@ -919,6 +1268,7 @@
       }
       return;
     }
+    if(button.dataset.guide){guideTo(setupSteps().find(s=>s.key===button.dataset.guide));return;}
     if(button.dataset.character){if(button.dataset.character===config.character){closeCharacterList();document.getElementById('character-search')?.focus();}else selectCharacter(button.dataset.character);return;}
     if(button.dataset.tab){tab=button.dataset.tab;dirty=resultSnapshots[tab]?resultSnapshots[tab]!==JSON.stringify(config):dirty;error='';render();return;}
     if(button.dataset.goal){goal=button.dataset.goal;render();return;}
@@ -928,11 +1278,21 @@
     if(button.dataset.removeContributor!==undefined){config.contributors.splice(Number(button.dataset.removeContributor),1);markDirty();render();return;}
     switch(button.dataset.action) {
       case 'toggle-character-list':toggleCharacterList();break;
+      case 'source-ocr':changeSource(panelView==='ocr'?'':'ocr');break;
+      case 'source-manual':changeSource(panelView==='manual'?'':'manual');break;
+      case 'source-close':changeSource('');break;
+      case 'panel-details':changeSource('details');break;
       case 'ocr-upload':document.getElementById('artifact-image').click();break;
       case 'ocr-cancel':ocr.controller?.abort();break;
       case 'ocr-dismiss':ocr.draft=null;ocr.error='';ocr.confirmed=false;error='';render();break;
       case 'ocr-apply':applyScreenshot();break;
-      case 'calculate':if(ocr.draft&&ocr.confirmed)applyScreenshot();else calculate();break;
+      case 'calculate':{
+        if(ocr.draft&&ocr.confirmed){applyScreenshot();break;}
+        if(ocr.draft||ocr.busy){if(tab!=='marginal'){tab='marginal';render();}guideTo({key:'panel'});break;}
+        const next=setupSteps().find(s=>s.todo);
+        if(next)guideTo(next);else calculate();
+        break;
+      }
       case 'cancel-weapons':weaponController?.abort();break;
       case 'add-weapon':if(comparisonSettings().rows.length<60){config.weaponComparison.rows.push({weapon:'',refine:1,enabled:true});markDirty();render();}break;
       case 'weapon-csv':{
@@ -948,11 +1308,12 @@
       case 'add-buff':config.teamRows.push({key:'atkPct',value:0});markDirty();render();break;
       case 'add-contributor':config.contributors.push({level:90,mastery:0,cpct:5,cdmg:50,bonus:0,baseBonus:0,flat:0,elevation:0});markDirty();render();break;
       case 'example-panel':try{config.panel=window.GResident.forward(config);markDirty();render();toast('已填入无副词条的示例面板，请按你的实际面板修改');}catch(e){error=e.message;render();}break;
-      case 'artifact-edit':ocr.editTotals=true;render();break;
+      case 'artifact-edit':changeSource('manual');break;
       case 'artifact-example':config.artifactPanel=P?.currentMainStats(config)||E.artifactMainStats(config.mains);markArtifactManual();markDirty();render();toast('已填入五件主词条合计，请按实际副属性修改');break;
+      case 'source-uid':
       case 'profiles':
         profileDialog??=window.GProfileDialog.mount({getConfig:()=>copy(config),normalize:readConfig,apply:input=>loadConfiguration(input,true),download,toast,canApply:()=>!busy&&!ocr.busy});
-        profileDialog.open(button);break;
+        profileDialog.open(button,button.dataset.action==='source-uid'?'uid':undefined);break;
       case 'export':download('原神词条配置-'+config.character+'.json',JSON.stringify({schema:'teyvat-stat-lab-v7',version:D.version,date:D.asOf,config},null,2));toast('配置已保存');break;
       case 'import':document.getElementById('config-file').click();break;
       case 'csv':{
@@ -983,12 +1344,20 @@
     }
   });
   root.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){
+      const menu=root.querySelector('.settings-menu[open]');
+      if(menu){menu.open=false;menu.querySelector('summary').focus();return;}
+    }
     const target=event.target,box=document.getElementById('character-results');if(!box||!target.closest('.character-box'))return;
     if(event.key==='Escape'&&!box.classList.contains('hidden')){event.preventDefault();closeCharacterList();document.getElementById('character-list-toggle')?.focus();}
     else if(event.key==='ArrowDown'&&target.id==='character-search'){event.preventDefault();if(box.classList.contains('hidden'))showSearch(target.value===config.character?'':target.value);box.querySelector('button')?.focus();}
     else if((event.key==='ArrowDown'||event.key==='ArrowUp')&&target.dataset.character){event.preventDefault();const sibling=event.key==='ArrowDown'?target.nextElementSibling:target.previousElementSibling;if(sibling?.dataset.character)sibling.focus();else if(event.key==='ArrowUp')document.getElementById('character-search')?.focus();}
   });
-  document.addEventListener('click',event=>{if(!event.target.closest('.character-box'))closeCharacterList();});
+  document.addEventListener('click',event=>{
+    if(!event.target.closest('.character-box'))closeCharacterList();
+    const menu=root.querySelector('.settings-menu[open]');
+    if(menu&&(!event.target.closest('.settings-menu')||event.target.closest('[data-action]')))menu.open=false;
+  });
   sync();render();
   window.StatLab={getConfig:()=>copy(config),getResults:()=>copy(results),calculate,selectCharacter,engine:E};
 })();

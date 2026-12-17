@@ -22,6 +22,7 @@
   const clone=o=>JSON.parse(JSON.stringify(o));
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const num=(x,d=0)=>Number.isFinite(Number(x))?Number(x):d;
+  Object.assign(signatures,{'安娜丝塔夏':'银昼','达妮卡':'春潮'});
   const STATE_FIELDS={
     characters:{
       '胡桃':[['hutaoSkillActive','蝶引来生E状态仍有效','bool'],['hutaoC6Active','C6百蝶触发后的10秒仍有效','bool']],
@@ -36,6 +37,9 @@
       '瓦雷莎':[['nightsoulBursts','当前夜魂迸发攻击层数',0,2],['varesaRainbowAvailable','本次坠地可用虹色坠击','bool'],['varesaC4PlungeAvailable','本次坠地可用C4平铺','bool'],['varesaC4BurstEligible','本次Q处于炽热/极限','bool']]
     },
     weapons:{
+      '银昼':[['silverDay','施放 E 或 Q 后，白冕的遗礼有效','bool']],
+      '春潮':[['springHit','已造成雷元素命中','bool'],['springStar','已追加星超导命中','bool']],
+      '炎烈狮牙':[['lionSpark','后台满 5 秒且登场未超过 10 秒','bool']],
       '超越之匙':[['transcendenceStacks','超越之匙：5秒内有效层数',0,3]],
       '飞雷之弦振':[['thunderingStacks','飞雷：当前有效飞雷之巴印层数',0,3]],
       '万世流涌大典':[['tomeHpStacks','专武当前生命变化层数',0,3]],'冲浪时光':[['surfingStacks','专武当前夏日灼景层数',0,4]],
@@ -55,6 +59,7 @@
       '流浪乐章':[['widsithMode','当前乐章曲目','select',[['off','未触发 / 已结束'],['atk','宣叙调：攻击'],['dmg','咏叹调：元素伤'],['em','间奏曲：精通']]]]
     },
     sets:{
+      '肇史之遗':[['firstSpark','仍持有星火','bool']],
       '影中沉凝的幻灭':[['shadowAffected','目标受超导/星超导影响','bool']],
       '追忆之注连':[['shimenawaActive','追忆：已消耗15能量，10秒效果有效','bool']],
       '谐律异想断章':[['harmonicStacks','谐律当前有效层数',0,3]],
@@ -124,6 +129,17 @@
   const weaponCache={};
   function weaponBuffs(w) {
     if(w.name==='自定义武器') return [];
+    if(['银昼','春潮','炎烈狮牙'].includes(w.name)){
+      const value=i=>parseFloat(w.passive.datas[i][w.refine-1]);
+      if(w.name==='银昼')return [{id:'weapon:0',title:'白冕的遗礼 · 攻击与星烁暴伤',check:s=>s.params.silverDay,data:{atkPct:value(0),...global.GV73.stars('Cdmg',value(1))}}];
+      if(w.name==='炎烈狮牙')return [{id:'weapon:0',title:'焕生星火 · 攻击力（不含登场独立伤害）',check:s=>s.params.lionSpark,data:{atkPct:value(0)}}];
+      const electro=s=>s.element==='雷'&&s.params.springHit;
+      return [
+        {id:'weapon:0',title:'春潮 · 常驻攻击',isStatic:true,data:{atkPct:value(0)}},
+        {id:'weapon:1',title:'侍者的律准 · 前台星超导',check:s=>electro(s)&&!s.params.off_field,data:{stellarConduct:value(1)}},
+        {id:'weapon:2',title:'侍者的律准 · 强化',check:s=>electro(s)&&s.params.springStar,data:{atkPct:value(2),stellarConduct:s=>s.params.off_field?0:value(3)}}
+      ];
+    }
     if(w.name==='秘星典谕'){
       const r=(w.refine||1)-1,value=i=>parseFloat(w.passive.datas[i][r]);
       return [
@@ -676,7 +692,7 @@
     if(rx==='lunarCrystallize')return 1.6;
     if(rx==='lunarBloom')return 1;
     if(rx==='stellarConduct') {const n=clamp(num(params.stellarConductCount),0,12);return n===0?1:Math.min(2,1.4+0.05*n);}
-    if(rx==='stellarSwirl')return indirect?0.75:1;
+    if(rx==='stellarSwirl')return (indirect?0.75:1)*(params.tsaritsa?1.1:1);
     if(rx==='stellarVortex')return num(params.stellarVortexCount)>=3?3:2;
     return 1;
   }

@@ -26,6 +26,7 @@
   }
 
   function mount({ getConfig, normalize, apply, download, toast, canApply }) {
+    const offline = location.protocol === 'file:';
     const dialog = document.createElement('dialog');
     dialog.className = 'profile-dialog';
     dialog.setAttribute('aria-labelledby', 'profile-dialog-title');
@@ -39,11 +40,18 @@
       catch { state.error = '浏览器当前无法读取本地档案。'; return []; }
     }
 
+    function updateSourceLink() {
+      const link = dialog.querySelector('[data-profile-source]');
+      if (!link) return;
+      link.hidden = !P.uidPattern.test(state.uid);
+      if (link.hidden) link.removeAttribute('href');
+      else link.href = `https://enka.network/api/uid/${state.uid}/`;
+    }
+
     function render() {
       const records = savedList();
       const avatar = state.profile?.avatars[state.selected];
       const current = getConfig();
-      const sourceLink = P.uidPattern.test(state.uid) ? `<a href="https://enka.network/api/uid/${state.uid}/" target="_blank" rel="noopener noreferrer">打开 Enka 原始数据</a>` : '';
       dialog.innerHTML = `
         <div class="profile-heading">
           <h2 id="profile-dialog-title">角色档案</h2>
@@ -59,13 +67,17 @@
           <form class="profile-form" data-profile-form="uid">
             <div class="field">
               <label for="profile-uid">原神 UID</label>
-              <input id="profile-uid" name="uid" type="text" inputmode="numeric" autocomplete="off" maxlength="10" value="${escape(state.uid)}"${state.controller ? ' readonly' : ''} required>
+              <input id="profile-uid" name="uid" type="text" inputmode="numeric" autocomplete="off" maxlength="32" value="${escape(state.uid)}"${state.controller ? ' readonly' : ''} required>
             </div>
-            <button type="submit" class="primary"${state.controller ? ' disabled' : ''}>${state.controller ? '查询中…' : '查询展示角色'}</button>
+            ${offline ? '' : `<button type="submit" class="primary"${state.controller ? ' disabled' : ''}>${state.controller ? '查询中…' : '查询展示角色'}</button>`}
           </form>
-          <p class="profile-muted">先在游戏名片放入角色并打开「显示角色详情」。查询会将 UID 发给 Enka.Network。</p>
-          <details class="profile-json"><summary>用公开面板 JSON 导入</summary>
-            <div class="profile-buttons">${sourceLink}<button class="soft-btn" type="button" data-profile-action="open-json">选择 JSON 文件</button></div>
+          <p class="profile-muted">${offline ? '离线版只导入 JSON 文件，已有文件可直接选择，无需填写 UID。' : '请在游戏名片中添加展示角色并打开「显示角色详情」。查询会通过本站服务将 UID 发给 Enka.Network。'}</p>
+          <details class="profile-json"${offline || state.error ? ' open' : ''}><summary>用公开面板 JSON 导入</summary>
+            <p class="profile-muted">联网时可在上方输入 UID，打开 Enka 原始数据并另存为 .json 文件，再在这里选择文件。</p>
+            <div class="profile-buttons">
+              <a data-profile-source hidden target="_blank" rel="noopener noreferrer">打开 Enka 原始数据</a>
+              <button class="soft-btn" type="button" data-profile-action="open-json">选择 JSON 文件</button>
+            </div>
           </details>
           <input type="file" class="hidden" id="profile-json-file" accept=".json,application/json">
           ${avatar ? `<div class="profile-showcase">
@@ -96,6 +108,7 @@
           <input type="file" class="hidden" id="profile-backup-file" accept=".json,application/json">
           ${records.length ? '<ul class="profile-records">' + records.map(record => recordRow(record)).join('') + '</ul>' : '<p class="profile-muted">暂无已保存的档案。</p>'}
         `}`;
+      updateSourceLink();
     }
 
     function recordRow(record) {
@@ -103,11 +116,12 @@
       const preview = record.preview || (config?.artifactInputSource === P.source ? config.profileEquipment : null);
       const id = escape(record.id);
       const character = config?.character || preview?.name || '';
+      const portrait = global.GPortraits?.src(character,config?.travelerGender || preview?.travelerGender);
       const weapon = config?.weapon || preview?.weapon?.name || '';
       const team = config?.teammates?.filter(entry => entry.character).map(entry => entry.character).join('、');
       const meta = [character, weapon, team, date(record.savedAt)].filter(Boolean).map(escape).join(' · ');
       return `<li class="profile-record">
-        <div><strong>${escape(record.name)}</strong><small>${meta}</small></div>
+        <div class="profile-identity">${portrait ? `<img class="profile-face" alt="" width="52" height="52" loading="lazy" src="${portrait}">` : ''}<div><strong>${escape(record.name)}</strong><small>${meta}</small></div></div>
         <div class="profile-buttons">
           ${config ? `<button type="button" class="primary" data-profile-action="load" data-id="${id}">载入</button>` : ''}
           ${preview ? `<button type="button" class="soft-btn" data-profile-action="view" data-id="${id}" aria-expanded="${state.viewId === record.id}">装备</button>` : ''}
@@ -118,10 +132,24 @@
       </li>`;
     }
 
-    function showProfile(payload, uid) {
-      state.profile = P.decode(payload, uid);
+    function showProfile(profile) {
+      state.profile = profile;
       state.uid = state.profile.uid;
       state.selected = Math.max(0, state.profile.avatars.findIndex(avatar => avatar.name === getConfig().character));
+    }
+
+    function showLookup({ profile, expires }) {
+      if (profile) showProfile(profile);
+      else state.error = '未返回角色详情。请在游戏名片中添加展示角色并打开「显示角色详情」。';
+      if (expires > Date.now()) {
+        const time = new Date(Math.ceil(expires / 1000) * 1000).toLocaleTimeString('zh-CN', { hour12: false });
+        state.message = `本次查询结果已缓存。如果刚换过装备或展示角色，请在 ${time} 后重新查询。`;
+      }
+    }
+
+    function cancelLookup() {
+      state.controller?.abort();
+      state.controller = null;
     }
 
     async function lookup(uid) {
@@ -133,11 +161,11 @@
       const requestedUid = state.uid;
       const cached = cache.get(requestedUid);
       if (cached?.expires > Date.now()) {
-        try { showProfile(cached.payload, requestedUid); } catch (error) { state.error = error.message; }
+        showLookup(cached);
         render();
         return;
       }
-      if (location.protocol === 'file:') { state.error = '离线包可使用下方的 JSON 导入。在线查询请打开网页版。'; render(); return; }
+      if (offline) { state.error = '离线版请用下方的 JSON 导入。'; render(); return; }
       const controller = new AbortController();
       state.controller = controller;
       render();
@@ -145,17 +173,35 @@
       try {
         const local = /^genshin-stat-lab-nian\.[\w-]+\.chatgpt\.site$/.test(location.hostname) || ['localhost', '127.0.0.1'].includes(location.hostname);
         const response = await fetch(`${local ? '' : relay}/api/profile/${requestedUid}`, { credentials: 'omit', signal: controller.signal });
+        if (response.status === 400) throw Error('查询服务未接受这个 UID，请核对数字和位数。');
         if (response.status === 404) throw Error('找不到这个公开展示，请核对 UID 和游戏名片的展示设置。');
-        if (response.status === 429) throw Error('查询暂时繁忙，请稍后重试。');
-        if (!response.ok) throw Error('公开面板服务暂时不可用。可稍后重试，或用 JSON 导入。');
+        if (response.status === 429) throw Error('查询过于频繁，请稍后重试。');
+        if (!response.ok) {
+          const info = await response.json().catch(() => null);
+          if (info?.upstreamStatus === 424) throw Error('游戏维护或版本更新期间，公开面板暂不可用。请稍后再查。');
+          if (info?.error === 'timeout' || info?.upstreamStatus === 504) throw Error('面板服务等待上游数据超时，请稍后重试。');
+          throw Error('公开面板服务暂时不可用。请稍后重试，或用 JSON 导入。');
+        }
         const payload = await response.json();
-        const age = Math.max(0, Date.now() - (Number(payload.fetchedAt) || Date.now()));
-        const ttl = Math.max(0, Math.min(300, Number(payload.ttl) || 45) * 1000 - age);
-        if (cache.size >= 8) cache.delete(cache.keys().next().value);
-        cache.set(requestedUid, { expires: Date.now() + ttl, payload });
-        if (state.controller === controller) showProfile(payload, requestedUid);
+        if (state.controller !== controller) return;
+        if (String(payload?.uid) !== requestedUid || !Array.isArray(payload?.avatarInfoList)) {
+          throw Error('面板服务返回的数据不完整或 UID 不符，请重新查询。');
+        }
+        const profile = payload.avatarInfoList.length ? P.decode(payload, requestedUid) : null;
+        const start = Math.min(Date.now(), Number(payload.fetchedAt) || Date.now());
+        const expires = start + Math.min(300, Number(payload.ttl) || 0) * 1000;
+        const entry = { profile, expires };
+        if (expires > Date.now()) {
+          if (cache.size >= 8) cache.delete(cache.keys().next().value);
+          cache.set(requestedUid, entry);
+        }
+        showLookup(entry);
       } catch (error) {
-        if (controller.signal.reason !== 'close') state.error = controller.signal.aborted ? '查询超时，请稍后重试。' : error instanceof TypeError ? '连不上面板服务。可稍后重试，或用 JSON 导入。' : error.message;
+        if (state.controller !== controller) return;
+        if (controller.signal.aborted) state.error = '查询超时。请稍后重试，或打开下方的 Enka 原始数据。';
+        else if (error instanceof TypeError) state.error = '浏览器连不上面板服务。请检查网络，或尝试下方的 JSON 导入。';
+        else if (error instanceof SyntaxError) state.error = '面板服务返回了无法解析的数据，请稍后再查。';
+        else state.error = error.message;
       } finally {
         clearTimeout(timeout);
         if (state.controller === controller) {
@@ -177,7 +223,7 @@
       if (!avatar) return;
       const config = avatar.input ? normalize(P.configFor(state.profile, avatar, getConfig())) : null;
       if (config && !canApply()) throw Error('当前正在计算或识别截图，请等待结束后载入。');
-      const preview = config ? null : { name: avatar.name, weapon: avatar.weapon, pieces: avatar.pieces, panel: avatar.panel };
+      const preview = config ? null : { name: avatar.name, travelerGender: avatar.gender, weapon: avatar.weapon, pieces: avatar.pieces, panel: avatar.panel };
       P.save(localStorage, avatar.name + ' · UID ' + state.profile.uid, config, preview);
       if (config) { adopt(config); toast('角色档案已保存并载入'); return; }
       state.tab = 'saved';
@@ -227,19 +273,31 @@
         return;
       }
       if (!['profile-json-file', 'profile-backup-file'].includes(field.id) || !field.files[0]) return;
+      if (field.id === 'profile-json-file') {
+        cancelLookup();
+        state.profile = null;
+        state.message = '';
+      }
       try {
         if (field.files[0].size > 5000000) throw Error('JSON 文件过大。');
-        const payload = JSON.parse(await field.files[0].text());
+        const text = await field.files[0].text();
+        if (!dialog.open || !field.isConnected) return;
+        const payload = JSON.parse(text);
         state.error = '';
         state.message = '';
-        if (field.id === 'profile-json-file') { showProfile(payload); state.tab = 'uid'; }
+        if (field.id === 'profile-json-file') { showProfile(P.decode(payload)); state.tab = 'uid'; }
         else importBackup(payload);
       } catch (error) { state.error = error instanceof SyntaxError ? '无法读取此 JSON 文件。' : storageError(error); }
       if (dialog.open) render();
     });
 
     dialog.addEventListener('input', event => {
-      if (event.target.id === 'profile-uid') state.uid = event.target.value;
+      if (event.target.id !== 'profile-uid') return;
+      state.uid = event.target.value.trim();
+      updateSourceLink();
+      state.profile = null;
+      state.error = state.message = '';
+      dialog.querySelectorAll('.profile-showcase, .profile-error, [role="status"]').forEach(node => node.remove());
     });
 
     dialog.addEventListener('click', event => {
@@ -260,6 +318,7 @@
         if (action === 'delete') state.deleteId = id;
         if (action === 'cancel-delete') state.deleteId = '';
         if (action === 'confirm-delete') { P.remove(localStorage, id); state.deleteId = ''; }
+        if (action === 'saved') cancelLookup();
         if (action === 'saved' || action === 'uid') state.tab = action;
       } catch (error) { state.error = storageError(error); }
       render();
@@ -271,18 +330,17 @@
     }
 
     dialog.addEventListener('close', () => {
-      state.controller?.abort('close');
-      state.controller = null;
+      cancelLookup();
       state.deleteId = '';
       (lastTrigger?.isConnected ? lastTrigger : document.querySelector('[data-action="profiles"]'))?.focus();
     });
 
     return {
-      open(trigger) {
+      open(trigger, preferredTab) {
         lastTrigger = trigger;
         state.error = '';
         state.message = '';
-        state.tab = savedList().length ? 'saved' : 'uid';
+        state.tab = preferredTab === 'uid' || !savedList().length ? 'uid' : 'saved';
         render();
         dialog.showModal();
         if (state.tab === 'uid') dialog.querySelector('#profile-uid')?.focus();

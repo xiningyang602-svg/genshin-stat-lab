@@ -1,0 +1,63 @@
+/* Keep element choices visible while the character list itself scrolls. */
+.character-popup {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin-top: 5px;
+  max-height: min(370px, 54vh);
+  max-height: min(370px, 54dvh);
+  background: var(--paper);
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+  box-shadow: 0 15px 25px var(--popover-shadow);
+}
+#character-filters {
+  display: grid;
+  grid-template-columns: minmax(42px, 1.45fr) repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  flex: none;
+  padding: 5px;
+  background: var(--wash);
+  border-bottom: 1px solid var(--rule);
+}
+#character-filters button {
+  padding: 4px 0;
+  min-height: 36px;
+  font-size: 14px;
+  color: var(--label);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+#character-filters button:hover { background: var(--accent-wash); }
+#character-filters button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+#character-filters button:focus-visible { outline-offset: 0; }
+.character-popup .character-results {
+  position: static;
+  z-index: auto;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.character-recent {
+  color: var(--accent);
+  background: var(--wash);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.character-empty { padding: 14px 12px; color: var(--muted); }
+@media (pointer: coarse) {
+  #character-filters button, .character-popup .character-results button { min-height: 44px; }
+}

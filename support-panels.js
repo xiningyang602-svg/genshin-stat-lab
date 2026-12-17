@@ -20,6 +20,7 @@
   function isStat(key){return /^(atk|hp|def)(Pct|Plus|Borrowed)?$/.test(key)||/^(mastery|cpct|recharge)(Plus|Borrowed)?$/.test(key);}
   function statKey(key){return key.startsWith('mastery')?'mastery':key.startsWith('recharge')?'recharge':key.startsWith('cpct')?'cpct':key.slice(0,3)==='atk'?'atk':key.startsWith('hp')?'hp':'def';}
   function policy(e){
+    if(e.owner==='达妮卡'&&e.key==='atkPlus')return 'borrowed';
     if(e.owner==='哥伦比娅'&&/C2皎辉/.test(e.source))return 'columbinaC2';
     if(e.owner==='尼可'&&e.key==='atkPlus')return /C2/.test(e.source)?'nicoleC2':/圣祝/.test(e.source)?'nicoleA1':'nicoleE';
     if(e.key.includes('Borrowed'))return 'borrowed';
@@ -72,6 +73,7 @@
     const effects=[],add=(key,value,source)=>{if(value)effects.push({id:t.character+':self:'+source+':'+key,owner:t.character,category:'自身',key,value,source,policy:'direct'});},cons=num(t.cons),full=c.supportMode==='full',active=full||t.characterActive;
     if(active){
     const atkPct=n=>add('atkPct',n,t.character+'自身天赋'),defPct=n=>add('defPct',n,t.character+'自身天赋'),hpPct=n=>add('hpPct',n,t.character+'自身天赋');
+    if(t.character==='达妮卡'&&t.character!==c.character&&(full||t.castE&&t.characterActive))atkPct(20);
     if(t.character==='枫原万叶'&&cons>=2&&(full||t.castQ))add('mastery',200,'枫原万叶C2自身');
     if(t.character==='纳西妲'&&cons>=4)add('mastery',[100,120,140,160][Math.min(4,Math.max(1,num(c.enemy?.count,1)))-1],'纳西妲C4标记');
     if(t.character==='罗莎莉亚')add('cpct',12,'罗莎莉亚A1');

@@ -1,0 +1,86 @@
+/* The editor belongs to the active teammate, on both the narrow sidebar and
+   the full-width weapon comparison page. */
+.sidebar .team-slots,
+.comparison-team .team-slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+  margin: 0;
+  gap: 10px;
+}
+.team-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  scroll-margin-block: 96px 86px;
+}
+.team-picker .team-member {
+  min-width: 0;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 2px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  border: 1px solid var(--slot-line);
+  border-radius: var(--control-radius);
+  line-height: 1.35;
+}
+.team-member span { font-size: 12px; }
+.team-member strong { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; text-wrap: balance; }
+.team-picker .team-member.is-empty {
+  background: var(--control-fill);
+  color: var(--muted);
+  border-style: dashed;
+}
+.team-face,.profile-face,.team-picker .empty-face { display:block; border-radius:10px; object-fit:cover; flex:none; }
+.team-face,.team-picker .empty-face { width:clamp(34px,14cqi,50px); height:auto; aspect-ratio:1; }
+.team-picker .empty-face { display:grid;place-items:center;font-size:23px;font-weight:400;background:var(--wash);color:var(--accent); }
+.team-member[aria-expanded="true"] .team-face { outline:2px solid var(--paper); }
+.profile-identity { display:flex; align-items:center; gap:12px; min-width:0; }
+.profile-identity > div { min-width:0; }
+.profile-face { width:52px; height:52px; }
+@media(max-width:480px){.profile-face{width:44px;height:44px;}.profile-identity{gap:9px;}}
+.team-picker .team-member:hover,
+.team-picker .team-member:focus-visible { border-color: var(--accent); background: var(--wash); }
+.team-picker .team-member[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
+}
+.team-slots .team-slot[hidden] { display: none; }
+.team-slots .team-slot { background: var(--wash); border-color: var(--rule); }
+.team-slots .team-slot-body > .field:first-child select { scroll-margin-block: 116px 88px; }
+.team-options { border-top: 1px solid var(--rule); margin-top: 12px; }
+.details-card .team-options > summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 0 0;
+  min-height: 40px;
+  color: var(--label);
+  font-size: 14px;
+}
+.details-card .team-options > summary small { margin-left: auto; font-weight: 400; font-size: 13px; color: var(--muted); }
+.details-card .team-options:not([open]) > summary::after { content: "＋"; }
+.details-card .team-options[open] > summary::after { content: "−"; }
+.team-options > .field { margin-top: 10px; }
+.comparison-team .team-options { margin-top: 0; }
+@container (max-width: 290px) {
+  .team-picker { gap: 4px; }
+  .team-member strong { font-size: 13px; }
+}
+@container (min-width: 600px) {
+  .team-picker { gap: 12px; }
+  .team-member strong { font-size: 15px; }
+  .team-slots .team-slot-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 18px;
+    align-items: start;
+  }
+  .team-slots .team-slot-body > :is(.field:first-child, .help, .warnings, .method-details, .element-picker) { grid-column: 1/-1; }
+}
