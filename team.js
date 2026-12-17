@@ -137,17 +137,21 @@
       if(['枫原万叶','砂糖'].includes(name)&&active&&!['pyro','hydro','cryo','electro'].includes(t.element))errors.push(name+' 必须选择实际扩散的火/水/雷/冰元素，不能把主角色的风/岩/草元素当作扩散。');
       switch(name) {
         case '安娜丝塔夏':{
-          const atk=need(t,'atk'),f=global.GV73.medals(cons,members.length,castQ,true);
+          const atk=need(t,'atk');
           for(const rx of ['stellarConduct','stellarSwirl','stellarVortex']){
             add(rx+'Base',global.GV73.blessing(atk),name+'星耀祝礼');
             if(castQ)add(rx,T('q','致新世界星烁反应伤害提升'),name+'致新世界');
             if(cons>=2&&castE)add(rx+'Cdmg',50,name+'C2慈爱');
             if(cons>=2)add(rx+'Elevated',5+(cons>=6&&castE?10:0),name+'星烁擢升');
           }
-          if(castE){
-            add('cdmg',12*f,name+'荣勋');
-            if(cons>=1&&primary.element==='cryo')add('atkPct',15*f,name+'C1冰元素荣勋');
-            if(cons>=1&&primary.element!=='cryo')add('mastery',60*f,name+'C1荣勋');
+          const medalState=primary.key===name?(config._metric||{}):{sealed:castQ};
+          if(castE&&!medalState.noMedal){
+            const medal=recipient.key===name
+              ?global.GV73.personalMedals(cons,members.length,members.length-count.cryo,medalState)
+              :global.GV73.supportMedals(cons,members.length,recipient.element==='cryo',medalState);
+            add('cdmg',medal.cdmg,name+'荣勋');
+            if(medal.atkPct)add('atkPct',medal.atkPct,name+'C1冰元素荣勋');
+            if(medal.mastery)add('mastery',medal.mastery,name+'C1荣勋');
           }
           break;
         }

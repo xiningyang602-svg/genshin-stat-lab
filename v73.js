@@ -7,10 +7,24 @@
   const stars=(suffix,value)=>Object.fromEntries(starKeys.map(rx=>[rx+suffix,value]));
   const blessing=atk=>Math.min(14,Math.max(0,atk)*.007);
   const boost=({attr,calc})=>blessing(calc(attr.atk));
-  const medals=(cons,people,sharing,other)=>{
-    let count=1;
-    if(sharing&&people>1)count=other?1+(cons>=1?3:1)/(people-1):people;
-    return count*(cons>=4?1.3:1);
+  // Each medal retains the original owner's element, including fractional shares.
+  const medals=(cons,cryo,other)=>{
+    const scale=cons>=4?1.3:1;
+    return {
+      cdmg:12*(cryo+other)*scale,
+      atkPct:cons>=1?15*cryo*scale:0,
+      mastery:cons>=1?60*other*scale:0
+    };
+  };
+  const personalMedals=(cons,size,different,detail)=>{
+    if(detail.noMedal||detail.sealed&&size>1&&cons<1)return medals(cons,0,0);
+    if(!detail.sharing||size===1)return medals(cons,1,0);
+    return medals(cons,size-different,different);
+  };
+  const supportMedals=(cons,size,cryo,{sealed,sharing})=>{
+    if(sharing&&cons<1)return medals(cons,0,0);
+    const share=sealed&&size>1?(cons>=1?3:1)/(size-1):0;
+    return medals(cons,(cryo?1:0)+share,cryo?0:1);
   };
   const benchmarks={};
   function role(name){
@@ -26,7 +40,7 @@
   const a=role(anna);
   for(const [i,rx,label,code] of [[0,sc,'星超导','sc'],[1,ss,'星扩散','ss']]){
     const hit=(s,d,key,mult=1)=>d(s.talent.q[key+'星超导/星扩散伤害'][i]*mult,'',rx);
-    const glory={reaction:rx,glory:true,sharing:true,note:'荣耀加护，按实际队伍人数合并荣勋，假定封存或分享仍然有效。'};
+    const glory={reaction:rx,glory:true,sharing:true,note:'荣耀加护，按封存分享生效计算。一命起，每份冰元素荣勋加攻击，其他元素荣勋加精通。'};
     const grace={reaction:rx,grace:true,note:'慈爱加护，按已施放致新世界计算。'};
     const id='anna-'+code+'-';
     a(id+'night','Q永夜将明 · '+label,(s,d)=>hit(s,d,'永夜将明'),{...glory,recommended:i===0});
@@ -50,7 +64,11 @@
   a('anna-hold','长按E冰伤',({talent:t},d)=>d(t.e['长按技能伤害'],'e'));
   a('anna-burst','Q致新世界冰伤',({talent:t},d)=>d(t.q['致新世界技能伤害'],'q'),{grace:true});
   a('anna-aim','满蓄力瞄准射击',({talent:t},d)=>d(t.a['满蓄力瞄准射击'],'a2'),{noMedal:true});
-  extra(anna,'极星圣裁 · 荣勋',{cdmg:({params:p})=>12*p.medals,atkPct:({params:p,cons})=>cons>=1?15*p.medals:0});
+  extra(anna,'极星圣裁 · 荣勋',{
+    cdmg:({params:p})=>p.medals.cdmg,
+    atkPct:({params:p})=>p.medals.atkPct,
+    mastery:({params:p})=>p.medals.mastery
+  });
   extra(anna,'星耀祝礼 · 冰之权能',stars('Base',boost),{sort:9});
   extra(anna,'致新世界 · 星烁增伤',stars('',({talent:t})=>t.q['致新世界星烁反应伤害提升']),{check:s=>s.params.grace});
   extra(anna,'C2 慈爱 · 星烁暴伤',stars('Cdmg',50),{cons:2,check:s=>s.params.grace});
@@ -84,7 +102,7 @@
     const p=previous(config,c,detail,scope,input);
     if(c.key===anna){
       p.grace=!!detail.grace;p.glory=!!detail.glory;
-      p.medals=detail.noMedal||detail.sealed&&p.partySize>1&&config.cons<1?0:medals(config.cons,p.partySize,detail.sharing,false);
+      p.medals=personalMedals(config.cons,p.partySize,p.mArtisDiffCount,detail);
     }
     if(c.key===dan)for(const k of ['anchor','guard','enhanced','clean','sweep'])p[k]=!!detail[k];
     p.tsaritsa=c.key===anna||scope==='team'&&config.teammates?.some(t=>t.character===anna);
@@ -92,5 +110,5 @@
   };
   g.GARTIFACTS['肇史之遗']={2:{title:'攻击力提高18%',data:{atkPct:18}},4:{title:'不灭明光 · 冰伤暴率与冰系星烁暴率',check:s=>s.params.firstSpark,data:{cpct_cryo:20,stellarConductCpct_cryo:20,stellarSwirlCpct_cryo:20,stellarVortexCpct_cryo:20}}};
   g.GARTIFACTS['遥天奉翠华引']={2:{title:'充能效率提高20%',data:{recharge:20}},4:{title:'元素战技、元素爆发伤害提升25%',data:{eDmg:25,qDmg:25}}};
-  g.GV73={benchmarks,medals,stars,blessing};
+  g.GV73={benchmarks,personalMedals,supportMedals,stars,blessing};
 })(globalThis);

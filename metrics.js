@@ -354,7 +354,7 @@
     if(config.character==='米提亚'&&metric.mityaCore){
       notes.push('炉心：'+(metric.mityaCore==='steady'?'稳态，结算时持有'+state.mityaBeaconsHeld+'枚信标':'过载')+(metric.offField?'；米提亚处于后台。':'；米提亚处于前台。'));
     }
-    if(metric.reaction==='stellarConduct')notes.push('极星辉域已存在；上一结算周期'+s.stellarHits+'次有效附着，反应倍率'+E.specialFactor('stellarConduct',{stellarConductCount:s.stellarHits}).toFixed(2));
+    if(metric.reaction==='stellarConduct')notes.push('极星辉域生效'+s.stellarHits+'层，反应倍率'+E.specialFactor('stellarConduct',{stellarConductCount:s.stellarHits}).toFixed(2));
     if(metric.reaction==='stellarSwirl')notes.push('对应辉映与星扩散现场已成立');
     if(metric.reaction?.startsWith('lunar'))notes.push('对应月反应场景及本次攻击资源已具备'+(teamOnly?'，满辉资格按实际队伍判断':'；默认单人满足满辉天赋前提'));
     if(config.character==='桑多涅'&&metric.id.endsWith('-q'))notes.push('聚能光束清除'+s.sandroneTactics+'层改进战术，倍率×'+(1+.1*s.sandroneTactics).toFixed(1)+'；10层在0命也可取得');

@@ -230,7 +230,7 @@
     }
     if(normalKinds.has(c.kind)||c.kind==='direct')rows.push(skillRow(d,c,ctx));
     if(c.kind==='direct'||c.kind==='indirect'){
-      rows.push(row('反应倍率','× '+format(r.ratio),[line([term(r.ratio,'',c.rx==='stellarConduct'?'极星辉域 · '+(d.params?.stellarConductCount??'—')+'次有效附着':(reactions[c.rx]||'月/星反应')+'倍率','共鸣与队伍'),...(c.kind==='indirect'?[txt('；'),term(r.levelBase,'','等级基础值',ctx.primary)]:[])])]));
+      rows.push(row('反应倍率','× '+format(r.ratio),[line([term(r.ratio,'',c.rx==='stellarConduct'?'极星辉域 · 生效'+(d.params?.stellarConductCount??'—')+'层':(reactions[c.rx]||'月/星反应')+'倍率','共鸣与队伍'),...(c.kind==='indirect'?[txt('；'),term(r.levelBase,'','等级基础值',ctx.primary)]:[])])]));
       if(c.kind==='direct'&&r.reactionMulti)rows.push(multiplierRow('反应独立倍率',sourceTerms(d,[c.rx+'Multi'],r.reactionMulti),1+pct(r.reactionMulti)));
       rows.push(multiplierRow((reactions[c.rx]||'反应')+'基础提升',sourceTerms(d,['fypct',c.rx+'Base'],r.baseBonus),1+pct(r.baseBonus)));
       rows.push(multiplierRow((reactions[c.rx]||'反应')+'增伤区',reactionBonusTerms(d,c,ctx,r),1+number(r.masteryBonus)+pct(r.bonus),r.masteryBonus,'精通换算：6 × '+format(c.em)+' / (2000 + '+format(c.em)+') = '+format(100*number(r.masteryBonus))+'%'));

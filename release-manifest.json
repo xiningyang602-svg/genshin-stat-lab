@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "f7091812332fd83025ac3b888ee0a9806de70771",
+  "sourceCommit": "906da18dea3705a44dddebcd106368589300ad26",
   "files": [
     {
       "path": "app.js",
-      "bytes": 156342,
-      "sha256": "733b020d1eb6ba2794624cd92edb5131f7db43120e0b8f396b9b9494dc8fd822"
+      "bytes": 156378,
+      "sha256": "27dfa389251b201202f870595edbfa1fb5188545747588ead0eab431dbd1a77e"
     },
     {
       "path": "appearance.css",
@@ -33,8 +33,8 @@
     },
     {
       "path": "damage-formula.js",
-      "bytes": 35030,
-      "sha256": "8391956e0b305f7dd9880acefa6f15818f7f61206981b5971753372e103ae308"
+      "bytes": 35024,
+      "sha256": "c07a1d8a6ae0da2daeb8270f108e8448b492719ec9c443b0e023537f0b730d4a"
     },
     {
       "path": "data.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 2774,
-      "sha256": "07d73d092131418b30761fc70f87d126a579dc965518242b587b0c3bee0ecc50"
+      "bytes": 2810,
+      "sha256": "45ea7fbef6d7ce0f80f1836c9a6c606889391462589ff14052c0ea7ce7897d77"
     },
     {
       "path": "mechanisms.js",
@@ -58,8 +58,8 @@
     },
     {
       "path": "metrics.js",
-      "bytes": 42531,
-      "sha256": "f12f025ea92667e02ceba57e0b474bc5d0f09561c39a3ce8002de1678bd47707"
+      "bytes": 42495,
+      "sha256": "cd2b26e85a6024c92f8e3cd729148ddda27a47c1886a49f9d777143fa9859f17"
     },
     {
       "path": "panel-import.js",
@@ -143,13 +143,13 @@
     },
     {
       "path": "team.js",
-      "bytes": 65927,
-      "sha256": "97174f6ed1a32ed7c8341025deb1d1fba108626f4088802e69d95b99bb8973d8"
+      "bytes": 66210,
+      "sha256": "8690c1aec4a004cda27374510594ab5400f7a309981c0998cc316a41271f442f"
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 15344719,
-      "sha256": "4c429a2651c11a630aee45930ea0e6e8d780d968e8747e65768dafa33b45fd3f"
+      "bytes": 15345131,
+      "sha256": "0017c0f72bec21e7d40d27038de5f9691ba6a347be1660be53935838a81a31ee"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -158,8 +158,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 36330,
-      "sha256": "0823a9661a1d637b5e0cc63aae37b11ab88d3ef59e9f4eae3471ee8049ae6a92"
+      "bytes": 36740,
+      "sha256": "50baff6a8cc9cc4191b0ed4ea669d6edbc6a9ec4740936082cfb095e649952c3"
     },
     {
       "path": "v72.js",
@@ -168,8 +168,8 @@
     },
     {
       "path": "v73.js",
-      "bytes": 7608,
-      "sha256": "c4b4572cbe08c6bd1c2c865c195bf039bc5441931cd75a882c91ba6d349df884"
+      "bytes": 8239,
+      "sha256": "0ed1381587ece78ca8138d7945b3d62406148a8d79f85a663145bc4af2b21474"
     },
     {
       "path": "vendor/ocr/core/tesseract-core-lstm.wasm.js",
