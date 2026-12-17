@@ -2,7 +2,24 @@
   'use strict';
   const P = global.GProfiles;
   const E = global.GEngine;
-  const relay = 'https://genshin-stat-lab-nian.xiningyang602.chatgpt.site';
+  const legacyRelay = 'https://genshin-stat-lab-nian.xiningyang602.chatgpt.site';
+  const pagesRelay = 'https://teyvat-uid-xiningyang602.pages.dev';
+  const useLocal = () => /^genshin-stat-lab-nian\.[\w-]+\.chatgpt\.site$/.test(location.hostname) ||
+    ['localhost', '127.0.0.1'].includes(location.hostname);
+
+  async function requestProfile(uid, signal) {
+    const path = '/api/profile/' + uid;
+    const options = { credentials: 'omit', referrerPolicy: 'no-referrer', signal };
+    if (useLocal()) return fetch(path, options);
+    try {
+      const reply = await fetch(pagesRelay + path, options);
+      // Only switch hosts for connectivity failures, never to retry an Enka rate limit.
+      if (![403, 522, 523, 525, 526].includes(reply.status)) return reply;
+    } catch (error) {
+      if (signal.aborted || !(error instanceof TypeError)) throw error;
+    }
+    return fetch(legacyRelay + path, options);
+  }
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const number = value => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 3 });
   const date = time => new Date(time).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Shanghai' });
@@ -71,7 +88,7 @@
             </div>
             ${offline ? '' : `<button type="submit" class="primary"${state.controller ? ' disabled' : ''}>${state.controller ? '查询中…' : '查询展示角色'}</button>`}
           </form>
-          <p class="profile-muted">${offline ? '离线版只导入 JSON 文件，已有文件可直接选择，无需填写 UID。' : '请在游戏名片中添加展示角色并打开「显示角色详情」。查询会通过本站服务将 UID 发给 Enka.Network。'}</p>
+          <p class="profile-muted">${offline ? '离线版只导入 JSON 文件，已有文件可直接选择，无需填写 UID。' : '请在游戏名片中添加展示角色并打开「显示角色详情」。查询会通过本站服务将 UID 发给 Enka.Network。'+(useLocal()?'':'主线路无法连接时会尝试备用线路。')}</p>
           <details class="profile-json"${offline || state.error ? ' open' : ''}><summary>用公开面板 JSON 导入</summary>
             <p class="profile-muted">联网时可在上方输入 UID，打开 Enka 原始数据并另存为 .json 文件，再在这里选择文件。</p>
             <div class="profile-buttons">
@@ -171,8 +188,8 @@
       render();
       const timeout = setTimeout(() => controller.abort('timeout'), 15000);
       try {
-        const local = /^genshin-stat-lab-nian\.[\w-]+\.chatgpt\.site$/.test(location.hostname) || ['localhost', '127.0.0.1'].includes(location.hostname);
-        const response = await fetch(`${local ? '' : relay}/api/profile/${requestedUid}`, { credentials: 'omit', signal: controller.signal });
+        const response = await requestProfile(requestedUid, controller.signal);
+        if (response.status === 403) throw Error('当前网络无法访问面板服务，请试试下方的 Enka 原始数据和 JSON 导入。');
         if (response.status === 400) throw Error('查询服务未接受这个 UID，请核对数字和位数。');
         if (response.status === 404) throw Error('找不到这个公开展示，请核对 UID 和游戏名片的展示设置。');
         if (response.status === 429) throw Error('查询过于频繁，请稍后重试。');

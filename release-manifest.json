@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "906da18dea3705a44dddebcd106368589300ad26",
+  "sourceCommit": "67d500c68d46d4cc2b1115d9c823cff6bad89961",
   "files": [
     {
       "path": "app.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 2810,
-      "sha256": "45ea7fbef6d7ce0f80f1836c9a6c606889391462589ff14052c0ea7ce7897d77"
+      "bytes": 2814,
+      "sha256": "aad5ad28a730a76137302de60911bee9bf3fb7d724cdc6b9179757e55d83fae1"
     },
     {
       "path": "mechanisms.js",
@@ -78,8 +78,8 @@
     },
     {
       "path": "profile-dialog.js",
-      "bytes": 20684,
-      "sha256": "efdf11f60045d74b08d45b47e0e2140e5af213658afe79a315d8c3c89f4d5ff0"
+      "bytes": 21522,
+      "sha256": "4f8953eb2fa8adc1e0dac84fcf88c224264e3be01b63191d7764d0e67c717f76"
     },
     {
       "path": "profile-import.js",
@@ -148,8 +148,8 @@
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 15345131,
-      "sha256": "0017c0f72bec21e7d40d27038de5f9691ba6a347be1660be53935838a81a31ee"
+      "bytes": 15345564,
+      "sha256": "4d95c152ba058eb4a28387c020aa98303c235ee043bbb60ec086750d14be5f51"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -158,8 +158,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 36740,
-      "sha256": "50baff6a8cc9cc4191b0ed4ea669d6edbc6a9ec4740936082cfb095e649952c3"
+      "bytes": 36934,
+      "sha256": "0e0ac381167efdceb87ef62c21b9a8157c2dae351a6666a2e446070445daa8ab"
     },
     {
       "path": "v72.js",
