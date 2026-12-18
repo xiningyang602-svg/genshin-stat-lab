@@ -49,7 +49,7 @@
     const escoffierBurstAllowed=furinaSlot>=0?furinaBurst:escoffier?.weapon==='香韵奏者'||escoffier?.set==='昔日宗室之仪';
     const slots=members.flatMap((t,i)=>{
       if(!t?.character)return [];
-      const codes=actionsFor(config,metric,i,t.character!=='爱可菲'||escoffierBurstAllowed);
+      const codes=actionsFor(config,metric,i,g.GSupport.canBurst(t)&&(t.character!=='爱可菲'||escoffierBurstAllowed));
       return codes.length||t.weapon==='讨龙英杰谭'&&t.weaponActive?[{t,i,codes}]:[];
     });
     const chosenOrder=slots.some(({i})=>o.teammates?.[i]?.order>0);

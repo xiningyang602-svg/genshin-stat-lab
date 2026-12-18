@@ -56,6 +56,15 @@
     if(out.rotation.length>160||out.teammates.length>3||out.contributors.length>3||out.teamRows.length>100)throw new Error('配置中的技能项、队友或增益过多。');
     out.teammates=Array.from(out.teammates,t=>t??{});
     for(const t of out.teammates)if(t?.character&&!E.character(t.character))throw new Error('配置含未知队友。');
+    for(const [i,t] of out.teammates.entries()){
+      if(window.GSupport.canBurst(t))continue;
+      t.castQ=false;
+      const axisSlot=out.axisSettings?.teammates?.[i];
+      if(axisSlot)axisSlot.actions='E';
+      for(const state of [out.singleTeamState,...out.rotation.map(r=>r?.teamState)]){
+        if(state?.teammates?.[i])state.teammates[i].castQ=false;
+      }
+    }
     for(const actor of [out,...out.teammates]){
       if(actor.equippedCharacter){
         const s=actor.equippedCharacter.stats;
@@ -151,7 +160,7 @@
   }
   function phaseFields(path,enabledPath){
     const enabled=get(enabledPath);let html=check('为此项单独设置队友增益状态',enabledPath);
-    if(enabled)for(let i=0;i<3;i++){const t=config.teammates?.[i];if(!t?.character)continue;html+='<div class="contributor"><strong>'+esc(t.character)+'</strong>'+[['castE','战技效果生效'],['castQ','爆发效果生效'],['characterActive','额外角色条件成立'],['weaponActive','武器共享效果生效'],['setActive','套装共享效果生效']].map(([k,l])=>check(l,path+'.teammates.'+i+'.'+k)).join('')+'<div class="fields" style="margin-top:8px">'+window.GTeam.supportInputs(t).map(k=>field('此项队友'+({atk:'攻击',hp:'生命',def:'防御',mastery:'精通',cpct:'暴率 %'})[k],path+'.teammates.'+i+'.panel.'+k,'number',{placeholder:'留空沿用队友面板'})).join('')+'</div></div>';}
+    if(enabled)for(let i=0;i<3;i++){const t=config.teammates?.[i];if(!t?.character)continue;html+='<div class="contributor"><strong>'+esc(t.character)+'</strong>'+[['castE','战技效果生效'],['castQ','爆发效果生效'],['characterActive','额外角色条件成立'],['weaponActive','武器共享效果生效'],['setActive','套装共享效果生效']].filter(([k])=>k!=='castQ'||window.GSupport.canBurst(t)).map(([k,l])=>check(l,path+'.teammates.'+i+'.'+k)).join('')+'<div class="fields" style="margin-top:8px">'+window.GTeam.supportInputs(t).map(k=>field('此项队友'+({atk:'攻击',hp:'生命',def:'防御',mastery:'精通',cpct:'暴率 %'})[k],path+'.teammates.'+i+'.panel.'+k,'number',{placeholder:'留空沿用队友面板'})).join('')+'</div></div>';}
     return html;
   }
   const recentCharacterKey='teyvat-stat-lab-recent-characters-v1';
@@ -235,7 +244,7 @@
       const duration=(name,key,value)=>field(name,path+key,'number',{value:value??'',min:0,max:60,step:.1,placeholder:'沿用当前状态'});
       const opt=o.teammates?.[i]||{},scheduled=layout.support[i];
       const shown=scheduled?.codes.map(code=>code==='H'?'长E':code==='N'?'A':code).join(' → ')||'';
-      const eOnly=t.character==='爱可菲'&&!layout.escoffierBurstAllowed;
+      const eOnly=!window.GSupport.canBurst(t)||t.character==='爱可菲'&&!layout.escoffierBurstAllowed;
       const actions=[['',shown?'自动 · '+shown:'自动'],['E','只放 E']];
       if(!eOnly)actions.push(['EQ','E → Q'],['QE','Q → E'],['Q','只放 Q']);
       return `<details class="method-details axis-support" data-card-title="${esc(key)}"${openedCards.get(key)?' open':''}><summary>${esc(t.character)}</summary><div class="fields">
@@ -409,6 +418,7 @@
     for(let i=0;i<3;i++) {
       const t=(full?current.teammates:config.teammates)?.[i]||{},c=E.character(t.character);
       slots+='<section class="team-slot" id="team-panel-'+i+'" aria-label="队友 '+(i+1)+'配置"'+(expandedTeamSlot===i?'':' hidden')+'><div class="team-slot-body"><div class="field member-source"><select aria-label="队友 '+(i+1)+'角色" data-path="teammates.'+i+'.character">'+optionsHTML(Guides.teammateOptions(config.character,{selected:t.character}),t.character||'')+'</select><button type="button" class="soft-btn" data-action="pick-member" data-slot="'+i+'" aria-haspopup="dialog" aria-label="从档案选择队友 '+(i+1)+'">从档案选择</button></div>';
+      if(c&&!window.GSupport.canBurst(t))slots+='<p class="help">七七作为队友时只按战技 E 计算，所有命座均不施放大招，不计六命附加伤害。</p>';
       if(c&&t.level)slots+='<p class="help">档案载入 · '+esc(t.level)+'级 · '+esc(t.set==='none'?'无四件套':t.set)+'。'+(config.supportPanelMode==='combat'?'请核对实战面板。':'请核对常驻属性，更换装备后需同步调整。')+'</p>';
       if(c) {
         slots+='<div class="fields" style="margin-top:8px">'+field('命座','teammates.'+i+'.cons','number',{numeric:true,options:[0,1,2,3,4,5,6].map(n=>[n,n+'命'])})+field('精炼','teammates.'+i+'.refine','number',{numeric:true,options:[1,2,3,4,5].map(n=>[n,n])})+field('武器（'+(t.equippedWeapon?.level||90)+'级）','teammates.'+i+'.weapon','text',{wide:true,options:Guides.weaponOptions(c.key)})+'</div>'+
@@ -425,7 +435,7 @@
           (c.key==='奥黛塔'?field('倒影辉映模式','teammates.'+i+'.mode','text',{options:[['stellarConduct','星超导'],['stellarSwirl','星扩散']]}):'')+
           (c.key==='米提亚'?field('侦测炉心状态','teammates.'+i+'.mode','text',{options:[['steady','稳态 · 全队精通'],['overload','过载 · 仅2命前台精通']]}):'')+
           (c.key==='瓦列里'?field('攻斥指令分支','teammates.'+i+'.mode','text',{options:[['','按极星辉域判断'],['electro','普通雷伤'],['stellarConduct','雷元素星超导']]}):'')+
-          (t.weapon==='漩流颂歌'?field('专武治疗层数（独立资源）','teammates.'+i+'.weaponStacks','number',{min:0,max:3}):'')+'</div>'+check('战技 E 的相关效果已生效','teammates.'+i+'.castE')+check('爆发 Q 的相关效果已生效','teammates.'+i+'.castQ')+check('角色额外触发条件已满足','teammates.'+i+'.characterActive')+check('武器共享被动已触发','teammates.'+i+'.weaponActive')+check('套装共享效果已触发','teammates.'+i+'.setActive')+
+          (t.weapon==='漩流颂歌'?field('专武治疗层数（独立资源）','teammates.'+i+'.weaponStacks','number',{min:0,max:3}):'')+'</div>'+check('战技 E 的相关效果已生效','teammates.'+i+'.castE')+(window.GSupport.canBurst(t)?check('爆发 Q 的相关效果已生效','teammates.'+i+'.castQ'):'')+check('角色额外触发条件已满足','teammates.'+i+'.characterActive')+check('武器共享被动已触发','teammates.'+i+'.weaponActive')+check('套装共享效果已触发','teammates.'+i+'.setActive')+
           (window.GTeam?.HEX.includes(c.key)?check('已完成本角色魔女课业','teammates.'+i+'.homework'):'')+
           (c.key==='瓦列里'&&t.cons>=6?check('C6强化攻击已标记该敌人（7秒内）','teammates.'+i+'.valeriyC6Marked'):'')+
           (c.key==='尼可'?'<div class="fields" style="margin-top:10px">'+field('本循环尼可Q施放次数','teammates.'+i+'.projectionCasts','number',{min:1,max:20,step:1})+'</div>'+check('已按实际手法核对投影次数和全队触发间隔','teammates.'+i+'.projectionTimingVerified')+'<p class="help">Q每次最多4投影，间隔至少3秒；C1间隔至少6秒。两种投影可在技能列表添加独立项，不默认加入次数。投影时尼可总攻击与E施放时可转化攻击不同，变化时请分段输入。</p>':'')+

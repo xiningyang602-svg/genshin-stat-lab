@@ -4,7 +4,7 @@
   const E=g.GEngine,num=(v,d=0)=>v!==''&&Number.isFinite(Number(v))?Number(v):d;
   const fixed=['艾梅莉埃','爱诺','八重神子','芭芭拉','白术','布伦妮','杜林','法尔伽','菲谢尔','卡齐娜','柯莱','莱依拉','蓝砚','雷泽','林尼','琳妮特','鹿野院平藏','旅行者·草','旅行者·风','旅行者·火','旅行者·雷','旅行者·岩','洛恩','玛薇卡','米卡','妮露','欧洛伦','绮良良','托马','温迪','希格雯','闲云','宵宫','雅珂达','瑶瑶','阿罗夏'];
   const neutral=['迪希雅','嘉明','克洛琳德','旅行者·水','那维莱特','奇偶·男性','奇偶·女性','恰斯卡','千织','瓦雷莎','夏洛蒂','烟绯','莱欧斯利','塔利雅','丝柯克','卡维','梦见月瑞希'];
-  const extraInputs={白术:['hp'],布伦妮:['atk'],杜林:['atk'],莱依拉:['hp'],'旅行者·雷':['recharge'],妮露:['hp'],七七:['atk'],希格雯:['hp'],闲云:['atk'],'梦见月瑞希':['mastery']};
+  const extraInputs={白术:['hp'],布伦妮:['atk'],杜林:['atk'],莱依拉:['hp'],'旅行者·雷':['recharge'],妮露:['hp'],希格雯:['hp'],闲云:['atk'],'梦见月瑞希':['mastery']};
   function scene(c){const rx=c._metric?.reaction||'',cond=c.conditions||{},indirect=(c._metric?.entries||[]).some(x=>/\.reaction\(|['"]fy['"]/.test(E.resolveDetail(c,x.index)?.dmg?.toString()||''));return {rx,indirect,star:['stellarConduct','stellarSwirl','stellarVortex'].includes(rx),moon:rx.startsWith('lunar'),sc:rx==='stellarConduct'||!rx&&!!cond.stellarField,ss:['stellarSwirl','stellarVortex'].includes(rx)||!rx&&!cond.stellarField&&!!cond.vortexActive,title:c._metric?.title||'',element:E.character(c.character)?.element};}
   function reactionElement(c){const s=scene(c);if(['pyro','hydro','cryo','electro'].includes(s.element))return s.element;if(s.ss)return 'cryo';return (c.teammates||[]).map(t=>E.character(t.character)?.element).find(e=>['pyro','hydro','cryo','electro'].includes(e))||'cryo';}
   function nilouGoldenState(c,t={}){
@@ -15,13 +15,17 @@
     const reason=!eligible?'水草队伍或E舞步条件未满足，不计金杯100精通':mode==='on'?'已确认受到草元素攻击，100精通仍在10秒内':mode==='off'?'未触发或100精通已过10秒':conversion?'奈芙尔满辉开E后种子不迸发，默认未触发100精通；开E前自伤或敌方草攻击仍可另行触发':'按丰穰之核自伤触发100精通，持续10秒';
     return {active,conversion,eligible:!!eligible,mode,reason};
   }
+  // Qiqi is E-only as a teammate, even in full-effect mode or older saved rotations.
+  const canBurst=t=>t?.character!=='七七';
   function preset(c){
     const setup=c._metric?.axis?.setup;
-    if(setup&&c._scope!=='solo')for(const [i,t] of (c.teammates||[]).entries()){
+    for(const [i,t] of (c.teammates||[]).entries()){
       if(!t?.character)continue;
+      if(!canBurst(t))t.castQ=false;
+      if(!setup||c._scope==='solo')continue;
       const casts=setup.support[i]?.casts;
       t.castE=!!casts?.e;
-      t.castQ=!!casts?.q;
+      t.castQ=canBurst(t)&&!!casts?.q;
     }
     if(c.supportMode!=='full'||c._scope==='solo'||!(c.teammates||[]).some(t=>t.character))return c;
     const T=g.GTeam,people=[c.character,...(c.teammates||[]).map(t=>t.character)].map(E.character).filter(Boolean),elements=new Set(people.map(x=>x.element)),cond=c.conditions||(c.conditions={});
@@ -41,7 +45,7 @@
     if(people.filter(p=>T?.MOON.includes(p.key)).length>=2)cond.lastNonMoonCaster??='auto';
     c.teammates=(c.teammates||[]).map((t,i)=>{
       if(!t.character)return t;
-      const x={...t,panel:{...t.panel},premod:{...t.premod},castE:!setup||t.castE,castQ:!setup||t.castQ,characterActive:true,weaponActive:true,setActive:true,uptime:100,homework:T?.HEX.includes(t.character)||false,weaponStacks:3,scrollBaseExpired:false,scrollNightsoulActive:T?.NIGHTS.includes(t.character)||false,silverActive:true,transientWisdomActive:true,silverPlungeActive:true};
+      const x={...t,panel:{...t.panel},premod:{...t.premod},castE:!setup||t.castE,castQ:canBurst(t)&&(!setup||t.castQ),characterActive:true,weaponActive:true,setActive:true,uptime:100,homework:T?.HEX.includes(t.character)||false,weaponStacks:3,scrollBaseExpired:false,scrollNightsoulActive:T?.NIGHTS.includes(t.character)||false,silverActive:true,transientWisdomActive:true,silverPlungeActive:true};
       const caps={芙宁娜:num(t.cons)>=1?400:300,伊安珊:54,茜特菈莉:40,奥黛塔:num(t.cons)>=1?6:4,夜兰:14,夏沃蕾:3,艾尔海森:3,菈乌玛:18,云堇:30,沃雅妮莎:cond.onField?25:10};
       if(Object.hasOwn(caps,t.character))x.stacks=caps[t.character];
       if(T?.resourceNames[t.character])x.resources=t.character==='申鹤'?(/普攻|普通攻击|重击|下落|N1/.test(s.title)?7:5):T.resourceNames[t.character][1];
@@ -70,7 +74,6 @@
       const star=t.mode==='stellarConduct'||!t.mode&&s.sc;
       if(c.conditions?.onField===false||ele!=='electro'||star&&s.rx!=='stellarConduct'&&!s.indirect||!star&&!normal||c.supportMode==='manual'&&!t.characterActive)keys.delete('atk');
     }
-    if(t.character==='七七'&&(cons<6||!s.star))keys.delete('atk');
     if(t.character==='希诺宁'&&cons<4)keys.delete('def');
     if(t.character==='茜特菈莉'&&(cons<1||!normal))keys.delete('mastery');
     if(t.character==='杜林'&&(cons<1||!normal))keys.delete('atk');
@@ -151,12 +154,12 @@
     }
     if(name==='甘雨'){if(cons>=1&&active)add('res_cryo',15,name+'C1');if(cons>=4&&castQ)add('allDmg',25,name+'C4领域12秒满层');}
     if(name==='赛诺'&&s.sc&&cons>=1&&active&&onField){add('mastery',200,name+'C1继承启途');if(cons>=2)add('stellarConduct',80,name+'C2继承者普重已触发五层');}
-    if(name==='七七'&&castE){if(s.sc){add('superConduct',50,name+'七宝奉真·星超导');add('stellarConduct',50,name+'七宝奉真·星超导');}if(s.ss)for(const k of ['swirlCryo','stellarSwirl','stellarVortex'])add(k,50,name+'七宝奉真·星扩散');if(cons>=6&&castQ&&onField)addFlat(t,'reaction',need(t,'atk')*6,4,{reactions:['stellarConduct','stellarSwirl'],directOnly:true});}
+    if(name==='七七'&&castE){if(s.sc){add('superConduct',50,name+'七宝奉真·星超导');add('stellarConduct',50,name+'七宝奉真·星超导');}if(s.ss)for(const k of ['swirlCryo','stellarSwirl','stellarVortex'])add(k,50,name+'七宝奉真·星扩散');}
     if(name==='多莉'&&cons>=4&&castQ&&num(config.conditions.currentEnergyPct,100)<50)add('recharge',30,name+'C4当前能量低于50%');
     if(name==='莫娜'&&hex&&t.homework&&active)limitedReaction({source:name,title:'水星天三层，仅下一次蒸发',reaction:'vaporize',value:15,quota:1});
     if(name==='梦见月瑞希'&&cons>=1&&active&&['swirl','stellarSwirl'].includes(s.rx))addFlat(t,'reaction',need(t,'mastery')*(s.rx==='swirl'?11:5.5),1,{reactions:[s.rx],residualMark:true,indirectOnly:s.rx==='stellarSwirl'});
     if(neutral.includes(name))notes.push(name+'：'+(name==='丝柯克'?'诸武相授按真实全水冰资格计算':name==='卡维'||name==='梦见月瑞希'?'本人站场状态不与前台主C同时计入':name==='莱欧斯利'||name==='塔利雅'?'攻速不增加当前固定命中数':'角色本体无额外共享伤害数值；仍计算已选武器、套装及共鸣'));
   }
-  g.GSupport={fixed,neutral,extraInputs,scene,preset,inputs,talentInfo,effects,reactionElement,nilouGoldenState};
+  g.GSupport={fixed,neutral,extraInputs,scene,canBurst,preset,inputs,talentInfo,effects,reactionElement,nilouGoldenState};
   if(typeof module!=='undefined')module.exports=g.GSupport;
 })(typeof globalThis!=='undefined'?globalThis:this);
