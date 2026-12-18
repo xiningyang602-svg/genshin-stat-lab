@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "4685ca74f4376f13e979ab0648297b8c2bb4a3bb",
+  "sourceCommit": "d3d6cf65b5ec2fd614f8a6188bc6f67bce3a4251",
   "files": [
     {
       "path": "app.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 2804,
-      "sha256": "59a2a18bcce8e07a62621e576efb0d8837d59c299ce217653eafdf140413d998"
+      "bytes": 2795,
+      "sha256": "c4f53a0a6102213f4a460cb687073e22ba1ed8da7dfc6166389208ebf50d68e7"
     },
     {
       "path": "mechanisms.js",
@@ -78,13 +78,13 @@
     },
     {
       "path": "profile-dialog.js",
-      "bytes": 26993,
-      "sha256": "66b05a34c69a0977f41003ef927f97a62f3f7f53392f8e018c4fa500cb77d5de"
+      "bytes": 36012,
+      "sha256": "b5012e50fde7f01f7ae9949d8eb10f079cdb04dd8a935deed9bcacde73d2e334"
     },
     {
       "path": "profile-import.js",
-      "bytes": 20173,
-      "sha256": "355ab02cf46ceaa0754076a25795878f7d0873ab588722c39cb64f758c82b514"
+      "bytes": 23503,
+      "sha256": "ac819587122985f06e44a645b8ba925a5925254da664b782dc0cee023e5d6a72"
     },
     {
       "path": "recommendations.js",
@@ -138,8 +138,8 @@
     },
     {
       "path": "team-picker.css",
-      "bytes": 5033,
-      "sha256": "d68f65786ce43113e4c9c136d8c253620002e0541be019eeeee5884fad9df71f"
+      "bytes": 7646,
+      "sha256": "7c6c8c49553dc390b14c1a63cc3af27afd2ad235224cd2111e0d0bac316aaedf"
     },
     {
       "path": "team.js",
@@ -148,8 +148,8 @@
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 15349793,
-      "sha256": "9274934de52e0b29ac604772a4e82585adec885530c3a23807f912e1d7716930"
+      "bytes": 15354196,
+      "sha256": "dc65b9909039bf403991dbe6ac0b47a1a9b634fdb3bcc0e0f1592bcd167861b6"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -158,8 +158,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 37657,
-      "sha256": "5996eb9566578c5687bd85201d809bb07f3ece1dbb93121c03b2ad75f14b57b7"
+      "bytes": 38483,
+      "sha256": "22372301e6492e41ac1d692ee6429ff64ac73de92edb8c31358aeea6673d8dbe"
     },
     {
       "path": "v72.js",

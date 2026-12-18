@@ -176,6 +176,17 @@
       if (items.length !== 1) continue;
       try { pieces.push(readPiece(items[0], slot)); } catch (error) { issues.push(error.message); }
     }
+    const gear = gearInput(pieces, issues);
+    if (!issues.length) {
+      input = { character: character.key, level: base.label, cons, talents, weapon: weapon.name, refine: weapon.refinement,
+        ...gear, equippedCharacter: base.base, equippedWeapon: weapon.stats, ...(gender ? { travelerGender: gender } : {}) };
+    }
+    return { name: character?.key || '未收录角色', gender, level, cons, talents, weapon, pieces, panel: snapshotPanel(avatar.fightPropMap), issues, input,
+      support: base && weapon && validInt(cons,0,6) && Object.values(talents).every(v=>validInt(v,1,10))
+        ? {level:base.label,equippedCharacter:base.base,cons,talents} : null };
+  }
+
+  function gearInput(pieces, issues) {
     if (pieces.length !== 5 || pieces.some(piece => piece.rarity !== 5)) issues.push('载入伤害计算需要五件五星圣遗物。');
     const setCounts = new Map();
     for (const piece of pieces) setCounts.set(piece.set, (setCounts.get(piece.set) || 0) + 1);
@@ -189,14 +200,9 @@
       }
       const mains = Object.fromEntries(pieces.slice(2).map(piece => [piece.slot, piece.main.key]));
       const setChoice = sets[0]?.count === 4 ? sets[0].name : sets.length ? 'two' : 'none';
-      input = { character: character.key, level: base.label, cons, talents, weapon: weapon.name, refine: weapon.refinement,
-        mains, sets, setChoice, artifactStarts: pieces.map(piece => piece.initial || 4),
-        artifactPanel: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, round(value)])),
-        equippedCharacter: base.base, equippedWeapon: weapon.stats, ...(gender ? { travelerGender: gender } : {}) };
+      return { mains, sets, setChoice, artifactStarts: pieces.map(piece => piece.initial || 4),
+        artifactPanel: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, round(value)])) };
     }
-    return { name: character?.key || '未收录角色', gender, level, cons, talents, weapon, pieces, panel: snapshotPanel(avatar.fightPropMap), issues, input,
-      support: base && weapon && validInt(cons,0,6) && Object.values(talents).every(v=>validInt(v,1,10))
-        ? {level:base.label,equippedCharacter:base.base,cons,talents} : null };
   }
 
   function decode(payload, expectedUid) {
@@ -311,6 +317,60 @@
     return {mate,notice};
   }
 
+  function recordUid(record) {
+    const id = String(record.preview?.uid || record.config?.profileEquipment?.uid || '');
+    if(uidPattern.test(id))return id;
+    return String(record.name||'').match(/\bUID\s+([1-9]\d{8,9})\s*$/i)?.[1] || '';
+  }
+
+  function recoveryIssue(record) {
+    const v=record?.preview;
+    if(!v||!E.character(v.name))return '角色资料不完整';
+    if(!Array.isArray(v.pieces)||v.pieces.length!==5||v.pieces.some(p=>p.rarity!==5))return '缺少完整的五件五星圣遗物';
+    for(const [i,p] of v.pieces.entries()){
+      if(p.slot!==slots[i][0]||!slots[i][3].includes(p.main?.key)||!Number.isFinite(p.main.value)||p.main.value<=0||
+        !p.subs||Object.entries(p.subs).some(([k,n])=>!Object.hasOwn(E.ROLLS,k)||!Number.isFinite(n)||n<0))return '圣遗物数据不完整';
+    }
+    const issues=[];
+    gearInput(v.pieces,issues);
+    return issues[0]||'';
+  }
+
+  function recoverConfig(record,fields,normalize) {
+    const problem=recoveryIssue(record);
+    if(problem)throw Error(problem);
+    const v=record.preview, model=E.character(v.name);
+    const cons=Number(fields.cons),refine=Number(fields.refine),level=String(fields.level);
+    const talents=Object.fromEntries(['a','e','q'].map(k=>[k,Number(fields[k])]));
+    if(!Object.hasOwn(model.stats.details,level)||fields.cons===''||fields.cons==null||!validInt(cons,0,6)||
+       !validInt(refine,1,5)||Object.values(talents).some(n=>!validInt(n,1,10)))throw Error('请补全角色等级、命座、精炼和培养天赋。');
+    const w=D.weapons.find(item=>item.name===fields.weapon&&item.type===model.weapon);
+    if(!w)throw Error('请选择角色可装备的武器。');
+    const equippedWeapon=v.weapon?.name===w.name?v.weapon.stats:undefined;
+    const input={character:v.name,level,cons,refine,talents,weapon:w.name,equippedWeapon,
+      ...gearInput(v.pieces,[]),...(v.travelerGender?{travelerGender:v.travelerGender}:{})};
+    return normalize(configFor({uid:recordUid(record),fetchedAt:record.savedAt},{...v,input},{}));
+  }
+
+  function partyFor(rows,normalize){
+    if(!Array.isArray(rows)||!rows.length||rows.length>4)throw Error('请选择 1 至 4 名角色。');
+    if(rows.some(r=>!r))throw Error('有档案已被移除，请重新选择。');
+    if(!rows[0].config)throw Error('主C需要完整档案，请先补全资料。');
+    // A single ordinary load still restores the original team. Multi-select starts a new party.
+    const next=normalize(JSON.parse(JSON.stringify(rows[0].config)));
+    next.teammates=[];next.team={};next.teamRows=[];next.contributors=[];next.disabledTeamEffects=[];
+    next.supportPanelMode='base';next.supportMode='full';
+    delete next.axisSettings;delete next.singleTeamState;delete next.singleTeamStateEnabled;
+    for(const row of next.rotation||[]){delete row.teamState;delete row.teamStateEnabled;}
+    const warnings=[];
+    for(const row of rows.slice(1)){
+      const {mate,notice}=teamMember(row,next,next.teammates.length,normalize);
+      next.teammates.push(mate);
+      if(notice)warnings.push(mate.character+'需核对面板');
+    }
+    return {config:next,warnings};
+  }
+
   function records(storage) {
     const list = [];
     for (let index = 0; index < storage.length; index++) {
@@ -333,5 +393,5 @@
 
   function remove(storage, id) { storage.removeItem(recordPrefix + id); }
 
-  global.GProfiles = { archiveSchema, uidPattern, source, slots, isPercent, decode, currentMainStats, configFor, records, save, remove, entryFor, saveBatch, alreadySaved, defaultMember, teamMember };
+  global.GProfiles = { archiveSchema, uidPattern, source, slots, isPercent, decode, currentMainStats, configFor, records, save, remove, entryFor, saveBatch, alreadySaved, defaultMember, teamMember, recordUid, recoveryIssue, recoverConfig, partyFor };
 })(globalThis);

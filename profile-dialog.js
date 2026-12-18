@@ -52,6 +52,7 @@
     const cache = new Map();
     let teamSlot = null;
     let chosen = new Set();
+    let draft = null, repair = null, searchText = '';
     let lastTrigger;
 
     function savedList() {
@@ -71,6 +72,12 @@
       const records = savedList();
       const avatar = state.profile?.avatars[state.selected];
       const current = getConfig();
+      if(draft!==null){renderParty(records);return;}
+      if(repair&&state.tab==='saved'){
+        const record=records.find(r=>r.id===repair);
+        if(record?.preview&&!record.config){renderRepair(record);return;}
+        repair=null;
+      }
       if(teamSlot!==null){
         const available=records.filter(r=>r.config||r.preview?.support);
         dialog.innerHTML=`<div class="profile-heading"><h2 id="profile-dialog-title">从档案选择队友 ${teamSlot+1}</h2>
@@ -91,6 +98,7 @@
         <div class="profile-tabs" aria-label="档案页面">
           <button type="button" class="soft-btn" data-profile-action="saved" aria-pressed="${state.tab === 'saved'}">已保存${records.length ? `（${records.length}）` : ''}</button>
           <button type="button" class="soft-btn" data-profile-action="uid" aria-pressed="${state.tab === 'uid'}">通过 UID 导入</button>
+          ${records.length&&state.tab==='saved'?'<button type="button" class="primary start-party" data-profile-action="party">多选组队</button>':''}
         </div>
         ${state.error ? `<p class="profile-error" role="alert">${escape(state.error)}</p>` : ''}
         ${state.message ? `<p class="profile-muted" role="status">${escape(state.message)}</p>` : ''}
@@ -143,6 +151,67 @@
       updateSourceLink();
     }
 
+    function renderParty(records){
+      const byId=new Map(records.map(r=>[r.id,r]));
+      const selected=draft.map(id=>byId.get(id));
+      const nameOf=r=>r?.config?.character||r?.preview?.name||'';
+      const key=r=>E.character(nameOf(r))?.id;
+      const face=r=>{
+        const src=r&&global.GPortraits?.src(nameOf(r),r.config?.travelerGender||r.preview?.travelerGender);
+        return src?`<img class="team-face" alt="" width="42" height="42" src="${src}">`:'';
+      };
+      const seats=['主C','辅助 1','辅助 2','辅助 3'].map((label,i)=>{
+        const r=selected[i];
+        return r?`<button type="button" data-profile-action="party-toggle" class="draft-seat filled" data-id="${escape(r.id)}" aria-label="移除${label} ${escape(nameOf(r))}"><span>${label}</span>${face(r)}<strong>${escape(nameOf(r))}</strong><i aria-hidden="true">×</i></button>`:
+          `<div class="draft-seat"><span>${label}</span><span aria-hidden="true">＋</span><strong>待选</strong></div>`;
+      }).join('');
+      const list=records.map(r=>{
+        const i=draft.indexOf(r.id),cfg=r.config,preview=r.preview,name=nameOf(r);
+        const duplicate=i<0&&selected.some(t=>key(t)===key(r));
+        const reason=duplicate?'已在队中':!cfg&&!preview?.support?'需补全':!cfg&&!draft.length?'仅辅助':i<0&&draft.length===4?'已满':'';
+        const set=cfg?.sets?.find(s=>s.count>=4)?.name;
+        const meta=[name,cfg?.weapon||preview?.weapon?.name,set,cfg?cfg.cons+'命':'需补面板',date(r.savedAt)].filter(Boolean).map(escape).join(' · ');
+        return `<li class="profile-record draft-row">
+          <button type="button" data-profile-action="party-toggle" data-id="${escape(r.id)}" aria-pressed="${i>=0}" ${reason?'disabled':''}>
+            ${face(r)}<span><strong>${escape(r.name)}</strong><small>${meta}</small></span>
+            <span class="draft-badge">${reason||(i===0?'主C':i>0?'辅助 '+i:'选择')}</span>
+          </button></li>`;
+      }).join('');
+      dialog.innerHTML=`<div class="draft-header">
+        <div class="profile-heading"><h2 id="profile-dialog-title">多选组队</h2><button class="soft-btn" type="button" data-profile-action="party-back">返回档案</button></div>
+        <div class="draft-seats">${seats}</div>
+        <div class="draft-actions"><small>按点选顺序组队，首位为主C。再点一次可移除。</small>
+          <button type="button" class="primary" data-profile-action="party-apply" ${draft.length&&selected[0]?.config?'':'disabled'}>载入队伍（${draft.length}/4）</button></div>
+        ${state.error?`<p class="profile-error" role="alert">${escape(state.error)}</p>`:''}
+        <input type="search" id="profile-search" class="profile-search" aria-label="搜索组队档案" placeholder="搜索角色、武器、套装或 UID" value="${escape(searchText)}">
+      </div><ul class="profile-records">${list}</ul><p class="profile-muted" id="profile-no-match" hidden>没有匹配的档案</p>`;
+      if(searchText)filterRecords(searchText);
+    }
+
+    function renderRepair(record){
+      const v=record.preview,uid=P.recordUid(record),problem=P.recoveryIssue(record);
+      const c=E.character(v.name);
+      const select=(key,title,options,initial='')=>`<div class="field"><label for="repair-${key}">${title}</label><select name="${key}" id="repair-${key}" required><option value="">请选择</option>${options.map(n=>`<option value="${escape(n)}" ${String(n)===String(initial)?'selected':''}>${escape(n)}</option>`).join('')}</select></div>`;
+      const talents=['a','e','q'].map((k,i)=>select(k,['普通攻击','元素战技','元素爆发'][i],[1,2,3,4,5,6,7,8,9,10],v.support?.talents?.[k])).join('');
+      dialog.innerHTML=`<div class="profile-heading"><h2 id="profile-dialog-title">${escape(v.name)} · 补全资料</h2><button type="button" class="soft-btn" data-profile-action="repair-back">返回档案</button></div>
+        <p class="profile-muted">${escape(problem||(!v.weapon?'这份旧档案没有武器和完整培养资料。':'这份档案缺少完整培养资料。'))} 原档案会保留，补全后另存。</p>
+        ${uid&&!offline?`<button type="button" class="primary" data-profile-action="repair-query">重新查询 UID</button><p class="profile-muted">读取当前公开展示，装备可能已变动。请在游戏名片中展示${escape(v.name)}并公开详情。</p>`:''}
+        <p role="alert" class="profile-error" hidden></p>
+        ${problem?'<p>请重新查询或导入完整的公开面板 JSON。</p>':`
+        <form data-profile-form="repair">
+          <h3>沿用旧档案的五件圣遗物</h3>
+          <p class="profile-muted">按实际培养等级填写，不含命座加级。新选武器按满级计算，未满级请用 UID 或原始 JSON 重新导入。</p>
+          <div class="fields">
+            ${select('level','角色等级',Object.keys(c.stats.details).reverse(),v.support?.level)}
+            ${select('cons','命座',[0,1,2,3,4,5,6],v.support?.cons)}
+            ${select('weapon','武器',global.GDATA.weapons.filter(w=>w.type===c.weapon).map(w=>w.name).sort((a,b)=>a.localeCompare(b,'zh-CN')),v.weapon?.name)}
+            ${select('refine','精炼等级',[1,2,3,4,5],v.weapon?.refinement)}
+            ${talents}
+          </div>
+          <button type="submit" class="primary">另存并载入</button>
+        </form>`}${piecesList(v.pieces)}`;
+    }
+
     function batchControls(){
       const avatars=state.profile.avatars;
       return `<div class="profile-batch">
@@ -184,9 +253,9 @@
       const team = config?.teammates?.filter(entry => entry.character).map(entry => entry.character).join('、');
       const meta = [character, weapon, team, date(record.savedAt)].filter(Boolean).map(escape).join(' · ');
       return `<li class="profile-record">
-        <div class="profile-identity">${portrait ? `<img class="profile-face" alt="" width="52" height="52" loading="lazy" src="${portrait}">` : ''}<div><strong>${escape(record.name)}</strong><small>${meta}</small></div></div>
+        <div class="profile-identity">${portrait ? `<img class="profile-face" alt="" width="52" height="52" loading="lazy" src="${portrait}">` : ''}<div><strong>${escape(record.name)}</strong><small>${meta}</small>${config?'':`<small>仅供查阅 · ${escape(P.recoveryIssue(record)||(!weapon?'缺少武器等资料':'缺少培养资料'))}</small>`}</div></div>
         <div class="profile-buttons">
-          ${config ? `<button type="button" class="primary" data-profile-action="load" data-id="${id}">载入</button>` : ''}
+          ${config ? `<button type="button" class="primary" data-profile-action="load" data-id="${id}">载入</button>` : `<button type="button" class="soft-btn" data-profile-action="repair" data-id="${id}">补全资料</button>`}
           ${preview ? `<button type="button" class="soft-btn" data-profile-action="view" data-id="${id}" aria-expanded="${state.viewId === record.id}">装备</button>` : ''}
           <button type="button" class="soft-btn" data-profile-action="delete" data-id="${id}" aria-label="删除${escape(record.name)}">删除</button>
         </div>
@@ -202,7 +271,15 @@
       state.selected = Math.max(0, state.profile.avatars.findIndex(avatar => avatar.name === getConfig().character));
     }
 
-    function showLookup({ profile, expires }) {
+    function showLookup({ profile, expires },target) {
+      if(target&&profile){
+        const index=profile.avatars.findIndex(a=>a.name===target);
+        if(index<0){state.error=target+'目前不在公开展示中，请在游戏名片中添加并公开详情。';return;}
+        showProfile(profile);
+        state.selected=index;
+        state.message='已定位到'+target+'，请核对当前装备后保存，旧档案会保留。';
+        return;
+      }
       if (profile) showProfile(profile);
       else state.error = '未返回角色详情。请在游戏名片中添加展示角色并打开「显示角色详情」。';
       if (expires > Date.now()) {
@@ -216,7 +293,7 @@
       state.controller = null;
     }
 
-    async function lookup(uid) {
+    async function lookup(uid,target) {
       state.message = '';
       state.error = '';
       state.profile = null;
@@ -225,7 +302,7 @@
       const requestedUid = state.uid;
       const cached = cache.get(requestedUid);
       if (cached?.expires > Date.now()) {
-        showLookup(cached);
+        showLookup(cached,target);
         render();
         return;
       }
@@ -259,7 +336,7 @@
           if (cache.size >= 8) cache.delete(cache.keys().next().value);
           cache.set(requestedUid, entry);
         }
-        showLookup(entry);
+        showLookup(entry,target);
       } catch (error) {
         if (state.controller !== controller) return;
         if (controller.signal.aborted) state.error = '查询超时。请稍后重试，或打开下方的 Enka 原始数据。';
@@ -319,6 +396,19 @@
       event.preventDefault();
       const inputs = new FormData(event.target);
       if (event.target.dataset.profileForm === 'uid') { if (!state.controller) lookup(inputs.get('uid')); return; }
+      if(event.target.dataset.profileForm==='repair'){
+        try{
+          if(!canApply())throw Error('请等待计算或识别完成。');
+          const record=savedList().find(r=>r.id===repair);
+          const config=P.recoverConfig(record,Object.fromEntries(inputs),normalize);
+          if(!P.alreadySaved(localStorage,{config}))P.save(localStorage,record.name+' · 已补全',config,null);
+          adopt(config);
+        }catch(error){
+          const alert=dialog.querySelector('[role="alert"]');
+          alert.textContent=storageError(error);alert.hidden=false;alert.scrollIntoView({block:'nearest'});
+        }
+        return;
+      }
       try {
         const config = normalize(getConfig());
         P.save(localStorage, inputs.get('name').trim(), config, null);
@@ -366,15 +456,20 @@
       if (dialog.open) render();
     });
 
+    function filterRecords(value){
+      const q=value.trim().toLowerCase();
+      let matches=0;
+      for(const row of dialog.querySelectorAll('.profile-record')){
+        row.hidden=!row.textContent.toLowerCase().includes(q);
+        if(!row.hidden)matches++;
+      }
+      dialog.querySelector('#profile-no-match').hidden=matches>0;
+    }
+
     dialog.addEventListener('input', event => {
       if(event.target.id==='profile-search'){
-        const q=event.target.value.trim().toLowerCase();
-        let matches=0;
-        for(const row of dialog.querySelectorAll('.profile-record')){
-          row.hidden=!row.textContent.toLowerCase().includes(q);
-          if(!row.hidden)matches++;
-        }
-        dialog.querySelector('#profile-no-match').hidden=matches>0;
+        searchText=event.target.value;
+        filterRecords(searchText);
         return;
       }
       if (event.target.id !== 'profile-uid') return;
@@ -397,6 +492,37 @@
         if (action === 'open-json') { dialog.querySelector('#profile-json-file').click(); return; }
         state.error = '';
         state.message = '';
+        if(action==='party'||action==='party-back'||action==='repair'||action==='repair-back'){
+          draft=action==='party'?[]:null;
+          repair=action==='repair'?id:null;
+          searchText='';state.deleteId='';state.viewId='';
+          render();dialog.scrollTop=0;return;
+        }
+        if(action==='repair-query'){
+          const record=savedList().find(r=>r.id===repair);
+          if(!record||!P.recordUid(record))throw Error('找不到原 UID。');
+          repair=null;state.tab='uid';dialog.scrollTop=0;
+          lookup(P.recordUid(record),record.preview.name);return;
+        }
+        if(action==='party-toggle'&&draft){
+          const pos=draft.indexOf(id);
+          if(pos>=0)draft.splice(pos,1);
+          else if(draft.length<4)draft.push(id);
+          const scroll=dialog.scrollTop;
+          if(draft.length&&!savedList().find(r=>r.id===draft[0])?.config)state.error='首位需要完整档案，请移除资料不全的角色并重新选择主C。';
+          render();dialog.scrollTop=scroll;
+          const row=[...dialog.querySelectorAll('.draft-row button')].find(b=>b.dataset.id===id);
+          if(row&&!row.disabled)row.focus({preventScroll:true});
+          return;
+        }
+        if(action==='party-apply'&&draft){
+          if(!canApply())throw Error('请等待计算或识别结束。');
+          const byId=new Map(savedList().map(r=>[r.id,r]));
+          const {config,warnings}=P.partyFor(draft.map(key=>byId.get(key)),normalize);
+          apply(config);dialog.close();
+          toast('已载入 '+draft.length+' 人队伍 · 主C '+config.character+(warnings.length?' · '+warnings.join('、'):''));
+          return;
+        }
         if(action==='use-member'&&teamSlot!==null){
           if(!canApply())throw Error('请等待当前计算或识别结束。');
           const record=savedList().find(r=>r.id===id);
@@ -439,6 +565,7 @@
       open(trigger, preferredTab, slot=null) {
         lastTrigger = trigger;
         teamSlot=slot;
+        draft=null;repair=null;searchText='';
         state.error = '';
         state.message = '';
         state.tab = preferredTab === 'uid' || !savedList().length ? 'uid' : 'saved';
