@@ -1,10 +1,10 @@
 {
-  "sourceCommit": "99671af3f015ccea21d9946d13bd3564f366dad6",
+  "sourceCommit": "d2b54a19952c3058379fb4e4efe71836584f77c2",
   "files": [
     {
       "path": "app.js",
-      "bytes": 158148,
-      "sha256": "bc718fecb2f0e3e118f8235d14d4fe497e3f761c8bbe1044827c2d0b0d4294ec"
+      "bytes": 158925,
+      "sha256": "d639359b48e2df73b79d45b938d8b72995e646310505a6f30448057a1837892e"
     },
     {
       "path": "appearance.css",
@@ -49,7 +49,7 @@
     {
       "path": "index.html",
       "bytes": 2801,
-      "sha256": "c69351ab832308474f0146ad8d3104faf766698828a8f17dd2cbe12c85ab3502"
+      "sha256": "71b307abe6aca735bbd134a46c1c5a3407ebed1504dc6857b3aa1866c8ff19d2"
     },
     {
       "path": "mechanisms.js",
@@ -58,8 +58,8 @@
     },
     {
       "path": "metrics.js",
-      "bytes": 42495,
-      "sha256": "cd2b26e85a6024c92f8e3cd729148ddda27a47c1886a49f9d777143fa9859f17"
+      "bytes": 42638,
+      "sha256": "e31df664022ba89bae360dc93eca2fdf850a19df7f1a44fee6ffe722a3de3275"
     },
     {
       "path": "panel-import.js",
@@ -108,8 +108,8 @@
     },
     {
       "path": "rotations.js",
-      "bytes": 29656,
-      "sha256": "deba8aaf9478b0b865e2dcd6ae8cf080945c4dddff1ff65d5e60a500c4ee2e95"
+      "bytes": 32814,
+      "sha256": "50f1883f028b120c72faab086fe8b7241fd652c82e63d8b5304f7394bb752f4c"
     },
     {
       "path": "settlement-panel.js",
@@ -148,8 +148,8 @@
     },
     {
       "path": "teyvat-offline.zip",
-      "bytes": 15354615,
-      "sha256": "8d550fc5f18f3d2b644eaec8b1e301983dcb9ac8b4f4829e308bdfe874a01ea2"
+      "bytes": 15356508,
+      "sha256": "773a62380eed33bf15f25461ca98030f527cc3c4500c5c670945f7b5a83bd23d"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -158,8 +158,8 @@
     },
     {
       "path": "USER_GUIDE.html",
-      "bytes": 38820,
-      "sha256": "cf743399ab85fc85ad9d4972cf7b882e8152757ed6a48759960dce73af95f719"
+      "bytes": 39643,
+      "sha256": "743b3724dd34bdcff01ae6aedc8e9094fb346700e1a01f90f0c0baf006d28c97"
     },
     {
       "path": "v72.js",

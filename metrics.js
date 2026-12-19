@@ -232,7 +232,11 @@
     if(!result.length){const i=R[key].details.findIndex(d=>E.isDamageDetail(d)&&(d.cons||0)<=cons);if(i>=0)result.push(make('detail-'+i,E.resolveDetail(config,i).title,[row(i)]));}
     return result;
   }
-  function definitions(config){return [...fixedDefinitions(config),...(g.GRotation?.definitions(config)||[])];}
+  function definitions(config){
+    const fixed=fixedDefinitions(config),axes=g.GRotation?.definitions(config)||[];
+    if(config.character==='安娜丝塔夏')return [...fixed.slice(0,2),...axes,...fixed.slice(2)];
+    return [...fixed,...axes];
+  }
   function selected(config){const list=definitions(config),ids=configuredIds(config);if(ids)return list.filter(m=>ids.includes(m.id));const recommended=list.filter(m=>m.recommended);return recommended.length?recommended:list.slice(0,2);}
   function definition(config,id){const canonical=canonicalId(config,id);return definitions(config).find(m=>m.id===canonical);}
   function configFor(config,metric){

@@ -213,7 +213,7 @@
   function activeMetric(){return tab==='weapons'&&W?M.definition(config,W.settings(config).metricId):M.selected(config).find(m=>m.id===goal)||M.selected(config)[0];}
   function metricsCard(){
     const list=M.definitions(config),selected=new Set(M.selected(config).map(m=>m.id));
-    return card('角色伤害指标','<div class="metric-choices">'+list.map(m=>'<label class="metric-choice"><input type="checkbox" data-metric-id="'+esc(m.id)+'"'+(selected.has(m.id)?' checked':'')+'><span>'+esc(m.title)+(m.reaction?'<small>'+esc(M.names[m.reaction])+'场景自动成立</small>':'')+'</span></label>').join('')+'</div>',{setup:'metrics'});
+    return card('角色伤害指标','<div class="metric-choices">'+list.map(m=>'<label class="metric-choice"><input type="checkbox" data-metric-id="'+esc(m.id)+'"'+(selected.has(m.id)?' checked':'')+'><span>'+esc(m.title)+(m.id==='axis-anna-3as'?'<small>一轮总伤 · '+esc(M.names[m.reaction])+' · 6 组 3A、2 次闪避、裁灭前两段</small>':m.reaction?'<small>'+esc(M.names[m.reaction])+'场景自动成立</small>':'')+'</span></label>').join('')+'</div>',{setup:'metrics'});
   }
   function axisSettingsCard(){
     const axes=(tab==='weapons'?[activeMetric()]:M.selected(config)).filter(m=>m?.axis);
@@ -225,6 +225,7 @@
     const has=id=>axes.some(m=>m.id===id);
     const mainField=(label,key,value,min,max)=>field(label,'axisSettings.'+key,'number',{value,min,max,step:1});
     let main='';
+    if(has('axis-anna-3as'))main+=field('三A闪 · 辉映反应','axisSettings.annaReaction','text',{wide:true,options:[['sc','星超导'],['ss','星扩散']],value:o.annaReaction==='ss'?'ss':'sc',help:'S 表示闪避取消第三段后摇，最后一组 3A 后结束。'});
     if(config.character==='丝柯克'){
       if(has('axis-skirk-burst')||has('axis-skirk-hybrid'))main+=mainField('长E吸收裂隙','skirkOpeningRifts',o.skirkOpeningRifts??3,config.cons>=2?0:1,3);
       if(has('axis-skirk-field')||has('axis-skirk-hybrid')||has('axis-skirk-double'))main+=mainField('站场首次吸收裂隙','skirkFieldRifts',o.skirkFieldRifts??3,1,3);
@@ -740,11 +741,15 @@
     const byHit=result.details.map(hit=>{
       const effects=new Set();
       if(hit.calls.some(c=>c.rx==='melt'))effects.add('融化');
+      if(result.formulaContext?.metricId==='axis-anna-3as'){
+        effects.add(hit.params.medals.cdmg>result.details[0].params.medals.cdmg?'共享荣勋':'自身荣勋');
+      }
       if(timedWeapon&&hit.params[timedWeapon.key])effects.add(timedWeapon.name);
       for(const e of hit.teamEffects){
         if(e.type==='flat'&&e.count>0)effects.add(e.owner+' ×'+fmt(e.count));
         else if(e.status!=='applied'||!hit.calls.some(call=>window.GTeam.effectApplies(e,call)))continue;
         else if(Object.hasOwn(trackedBuffs,e.source))effects.add(trackedBuffs[e.source]);
+        else if(result.formulaContext?.metricId==='axis-anna-3as'&&['stellarConduct','stellarSwirl','atkPct','mastery'].includes(e.key))effects.add(e.category==='圣遗物'?e.source:e.owner);
         else if(e.source?.startsWith('讨龙英杰谭接棒'))effects.add('讨龙增攻');
         else if(e.source?.startsWith('芙宁娜Q实际气氛'))effects.add('芙宁娜增伤');
       }

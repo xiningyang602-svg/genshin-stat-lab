@@ -318,7 +318,64 @@
     },melt?{reaction:'melt'}:{});
   }
 
+  const anna='安娜丝塔夏';
+  const annaSkills=Object.fromEntries(g.GV73.benchmarks[anna].map(m=>[m.id,m.entries[0].index]));
+  // Share the individual spear formulas with the fixed benchmarks. Before Q,
+  // Glory is active, but the other party members have not shared their medals.
+  for(const mode of ['sc','ss'])for(let n=1;n<=3;n++){
+    const key='anna-'+mode+'-n'+n,normal=R[anna].details[annaSkills[key]];
+    annaSkills[key+'-before']=F.add(anna,'Q前 · '+normal.title,normal.dmg,
+      {axisOnly:true,reaction:normal.reaction,glory:true,sharing:false});
+  }
+  function annaTripleDash(config){
+    const mode=config.axisSettings?.annaReaction==='ss'?'ss':'sc';
+    const reaction=mode==='ss'?'stellarSwirl':'stellarConduct';
+    const label=mode==='ss'?'星扩散':'星超导',id='anna-'+mode+'-';
+    const hits=[],actions=[],action=actionFor(anna,actions);
+    let time=0;
+    // Estimated 60 Hz hitmarks. The next input cancels recovery after N3.
+    function emit(key,offset,group,name,hitIndex=0){
+      hits.push(timedHit(annaSkills[key],time+offset,group,name,{hitIndex}));
+    }
+    function normals(group,before=false){
+      const key=n=>id+'n'+n+(before?'-before':'');
+      action(time,time+84,group);
+      emit(key(1),21,group,'普攻一段 · '+label);
+      emit(key(2),42,group,'普攻二段 · 冰伤');
+      emit(key(2),57,group,'普攻二段 · '+label,1);
+      emit(key(3),83,group,'普攻三段 · '+label);
+      time+=84;
+    }
+    function dash(){
+      action(time,time+18,'闪避 S · 取消第三段后摇');
+      time+=18;
+    }
+    action(time,time+60,'长按 E · 极星圣裁');
+    emit('anna-hold',37,'长按 E','极星圣裁 · 冰伤');time+=60;
+    normals('Q 前 · 3A',true);
+    action(time,time+111,'Q · 永夜将明');
+    emit(id+'night',76,'Q · 永夜将明',label);time+=111;
+    normals('Q 后第 1 组 · 3A');dash();
+    normals('Q 后第 2 组 · 3A');dash();
+    normals('Q 后第 3 组 · 3A');
+    action(time,time+58,'E1 · 裁灭一段');
+    // The fixed judgment benchmark has five Cryo hits, then three distinct
+    // reaction hits. Only the first two stages belong to this rotation.
+    for(let j=0;j<5;j++)emit(id+'judgment',9+7*j,'E1 · 裁灭一段','冰伤 '+(j+1),j);
+    emit(id+'judgment',50,'E1 · 裁灭一段',label,5);time+=58;
+    normals('Q 后第 4 组 · 3A');
+    action(time,time+40,'E2 · 裁灭二段');
+    emit(id+'judgment',31,'E2 · 裁灭二段',label,6);time+=40;
+    normals('收尾 · 3A');
+    return make('anna-3as','三A闪',hits,{
+      sequence:'队友增益 → 长E → 3A → Q → 3AS → 3AS → 3AE₁ → 3AE₂ → 3A',
+      actions,normals:true,
+      note:label+' · S 为闪避取消后摇。Q 前只计自身荣勋，Q 起按封存分享生效。只计裁灭前两段，不计第三段或额外点按。动作时间为估算，增益按命中时点结算。'+
+        (mode==='sc'?'极星辉域全程按设置的 '+g.GMetrics.settings(config).stellarHits+' 层计算。':'')
+    },{title:'三A闪',reaction,mode,sharing:true,glory:true});
+  }
   function definitions(config){
+    if(config.character===anna)return [annaTripleDash(config)];
     if(config.character==='丝柯克')return ['burst','hybrid','field','double'].map(variant=>skirk(config,variant)).filter(Boolean);
     if(config.character==='桑多涅')return [sandrone(config)];
     if(config.character==='兹白')return [zibai(config,false),zibai(config,true)];
@@ -330,7 +387,7 @@
     '烬城勇者绘卷':15,'纺月的夜歌':8,'穹境示现之夜':4,'炉火融炼之心':12};
   const weaponDurations={'讨龙英杰谭':10,'苍古自由之誓':12,'终末嗟叹之诗':12,'松籁响起之时':12,
     '圣显之钥':20,'岩峰巡歌':15,'白辰之环':6,'狼的末路':12,'原木刀':12,'森林王器':12,'贯月矢':12,'漩流颂歌':10,'霜结的誓金枝':6};
-  const persistentSkill={'爱可菲':20,'芙宁娜':30,'奥黛塔':20,'钟离':20,'哥伦比娅':20};
+  const persistentSkill={'爱可菲':20,'芙宁娜':30,'奥黛塔':20,'钟离':20,'哥伦比娅':20,'七七':15};
   // gcsim measures the first party heal five frames after Q's damage.
   const escoffierHeal={initialDelay:5,firstTick:60,interval:58.5,ticks:9,extraTicks:6,weaponDuration:3};
   const refreshSets=['千岩牢固','深林的记忆','烬城勇者绘卷','纺月的夜歌','穹境示现之夜','炉火融炼之心'];
@@ -339,7 +396,7 @@
     '云堇':{q:12,flat:12},'钟离':{e:20},'希诺宁':{e:15},'茜特菈莉':{e:20},'伊安珊':{q:12},
     '爱可菲':{skill:15,shred:12},'沃雅妮莎':{flat:30},'奥黛塔':{e:20,q:20,hua:20},
     '叶洛亚':{skill:20,q:20,flat:20},'莉奈娅':{flat:10},'哥伦比娅':{q:20},'菈乌玛':{q:20,flat:20},
-    '罗莎莉亚':{q:10},'五郎':{skill:10,q:12},'珐露珊':{q:12,flat:12},'夜兰':{q:15,e:25}
+    '罗莎莉亚':{q:10},'五郎':{skill:10,q:12},'珐露珊':{q:12,flat:12},'夜兰':{q:15,e:25},'七七':{e:15}
   };
   function relativeTiming(config,metric,i){
     const t=config.teammates?.[i]||{},o=config.axisSettings?.teammates?.[i]||{};
